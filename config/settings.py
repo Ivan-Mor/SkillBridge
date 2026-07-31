@@ -200,3 +200,30 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+STORAGES = {
+    "default": {
+        "BACKEND": env.str(
+            "DJANGO_DEFAULT_STORAGE_BACKEND",
+            default="django.core.files.storage.FileSystemStorage",
+        ),
+        "OPTIONS": {},
+    },
+    "staticfiles": {
+        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+if env.bool("USE_S3", default=False):
+    AWS_ENDPOINT_URL = env.str(
+        "AWS_ENDPOINT_URL"
+    )  # http://minio:9000 (dev) | https://storage.yandexcloud.net (prod)
+    AWS_ACCESS_KEY_ID = env.str("AWS_ACCESS_KEY_ID")
+    AWS_SECRET_ACCESS_KEY = env.str("AWS_SECRET_ACCESS_KEY")
+    AWS_STORAGE_BUCKET_NAME = env.str("AWS_STORAGE_BUCKET_NAME", default="skillbridge")
+    AWS_S3_REGION_NAME = env.str("AWS_S3_REGION_NAME", default="ru-central1")
+    AWS_S3_FILE_OVERWRITE = False
+    AWS_QUERYSTRING_AUTH = False  # публичные URL без подписи
+    STORAGES["default"] = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {},
+    }
