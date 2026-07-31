@@ -1,9 +1,10 @@
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.views import TokenRefreshView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from accounts.serializers import BlacklistTokenRefreshSerializer
 from accounts.services import BlacklistService
@@ -42,3 +43,10 @@ class BlacklistTokenRefreshView(TokenRefreshView):
     """TokenRefreshView с проверкой blacklist'а refresh через сериализатор."""
 
     serializer_class = BlacklistTokenRefreshSerializer
+
+
+class LoginView(TokenObtainPairView):
+    """Логин со scoped throttle против брутфорса (rate из LOGIN_THROTTLE_RATE)."""
+
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
