@@ -119,7 +119,6 @@ class ActivateSerializer(serializers.Serializer):
         except (TypeError, ValueError, OverflowError, User.DoesNotExist) as exc:
             raise serializers.ValidationError({"uid": "Невалидный uid."}) from exc
 
-
         if user.is_active:
             raise serializers.ValidationError({"uid": "Аккаунт уже активирован."})
 
