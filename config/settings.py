@@ -87,6 +87,7 @@ REST_FRAMEWORK = {
         "anon": "100/day",
         "user": "1000/day",
         "login": env.str("LOGIN_THROTTLE_RATE", default="5/min"),
+        "register": env.str("REGISTER_THROTTLE_RATE", default="5/hour"),
     },
 }
 

@@ -1,12 +1,12 @@
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from accounts.serializers import BlacklistTokenRefreshSerializer
+from accounts.serializers import BlacklistTokenRefreshSerializer, RegisterSerializer
 from accounts.services import BlacklistService
 
 
@@ -50,3 +50,29 @@ class LoginView(TokenObtainPairView):
 
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
+
+
+class RegisterView(APIView):
+    """Регистрация: создаёт неактивный аккаунт (is_active=False)."""
+
+    # Публичный эндпоинт: НЕ запускаем JWTAuthentication. Иначе невалидный/
+    # протухший Authorization из чужой сессии режет запрос как 401 ещё до
+    # проверки AllowAny. Смотри правило из Task 0 (healthcheck) — то же самое.
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "register"
+
+    def post(self, request):
+        serializer = RegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        # TODO(1.4.5): отправить письмо со ссылкой активации через Celery
+        #   send_activation_email.delay(user.id)
+        return Response(
+            {
+                "detail": "Аккаунт создан. Проверьте почту для активации.",
+                "email": user.email,
+            },
+            status=status.HTTP_201_CREATED,
+        )
