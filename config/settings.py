@@ -196,6 +196,20 @@ USE_I18N = True
 USE_TZ = True
 
 
+# Celery
+# https://docs.celeryq.dev/en/stable/userguide/configuration.html
+# Broker — Redis DB 1 (кэш на DB 0, result backend на DB 2; один контейнер redis).
+_REDIS_URL = f"redis://{env.str('REDIS_HOST', default='localhost')}:{env.str('REDIS_PORT', default='6379')}"
+CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default=f"{_REDIS_URL}/1")
+CELERY_RESULT_BACKEND = env.str("CELERY_RESULT_BACKEND", default=f"{_REDIS_URL}/2")
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+# Eager-режим: таски выполняются синхронно в том же процессе (для тестов).
+CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
+
+
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
