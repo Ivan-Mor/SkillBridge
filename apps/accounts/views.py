@@ -8,6 +8,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from accounts.serializers import BlacklistTokenRefreshSerializer, RegisterSerializer
 from accounts.services import BlacklistService
+from accounts.tasks import send_activation_email
 
 
 class LogoutView(APIView):
@@ -67,8 +68,7 @@ class RegisterView(APIView):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
-        # TODO(1.4.5): отправить письмо со ссылкой активации через Celery
-        #   send_activation_email.delay(user.id)
+        send_activation_email.delay(user.id)
         return Response(
             {
                 "detail": "Аккаунт создан. Проверьте почту для активации.",
