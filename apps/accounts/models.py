@@ -34,6 +34,7 @@ class UserManager(BaseUserManager):
 class User(AbstractUser):
     class Role(models.TextChoices):
         USER = "USER", "Пользователь"
+        PREMIUM = "PREMIUM", "Premium"
         MODERATOR = "MODERATOR", "Модератор"
         ADMIN = "ADMIN", "Администратор"
 
