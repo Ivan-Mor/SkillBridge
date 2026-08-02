@@ -22,7 +22,7 @@ class UserProfileAPITest(APITestCase):
     def test_profiles_list_requires_authentication(self):
         """Список профилей доступен только авторизованным пользователям."""
         response = self.client.get("/api/profiles/")
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
     def test_get_profile(self):
         """Авторизованный пользователь может получить профиль."""
