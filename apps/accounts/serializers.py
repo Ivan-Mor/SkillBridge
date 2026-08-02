@@ -119,8 +119,10 @@ class ActivateSerializer(serializers.Serializer):
         except (TypeError, ValueError, OverflowError, User.DoesNotExist) as exc:
             raise serializers.ValidationError({"uid": "Невалидный uid."}) from exc
 
-        # check_token вернёт False, если токен протух, подделан или юзер уже
-        # активен (default_token_generator привязан к is_active/password).
+
+        if user.is_active:
+            raise serializers.ValidationError({"uid": "Аккаунт уже активирован."})
+
         if not default_token_generator.check_token(user, attrs["token"]):
             raise serializers.ValidationError(
                 {"token": "Невалидный или истекший токен."}
