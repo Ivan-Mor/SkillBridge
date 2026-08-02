@@ -242,3 +242,25 @@ if env.bool("USE_S3", default=False):
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": {},
     }
+
+
+# Email
+# https://docs.djangoproject.com/en/6.0/topics/email/
+# Dev: SMTP на Mailpit (mailpit:1025 в docker, localhost:1025 локально).
+# Если EMAIL_HOST не задан — fallback на console backend (письма в stdout).
+if "EMAIL_HOST" in env:
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = env.str("EMAIL_HOST")
+    EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
+    EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
+    EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
+    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
+    EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+
+DEFAULT_FROM_EMAIL = env.str(
+    "DEFAULT_FROM_EMAIL", default="SkillBridge <noreply@localhost>"
+)
+# URL фронта для ссылок в письмах
+FRONTEND_URL = env.str("FRONTEND_URL", default="http://localhost:3000").rstrip("/")
