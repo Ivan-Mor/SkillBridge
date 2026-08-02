@@ -6,7 +6,11 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from accounts.serializers import BlacklistTokenRefreshSerializer, RegisterSerializer
+from accounts.serializers import (
+    ActivateSerializer,
+    BlacklistTokenRefreshSerializer,
+    RegisterSerializer,
+)
 from accounts.services import BlacklistService
 from accounts.tasks import send_activation_email
 
@@ -75,4 +79,20 @@ class RegisterView(APIView):
                 "email": user.email,
             },
             status=status.HTTP_201_CREATED,
+        )
+
+
+class ActivateView(APIView):
+    """Активация аккаунта: POST {uid, token} → is_active=True."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = ActivateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(
+            {"detail": "Аккаунт активирован. Можно войти."},
+            status=status.HTTP_200_OK,
         )
