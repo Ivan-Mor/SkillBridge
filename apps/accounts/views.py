@@ -9,10 +9,11 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from accounts.serializers import (
     ActivateSerializer,
     BlacklistTokenRefreshSerializer,
+    PasswordResetRequestSerializer,
     RegisterSerializer,
 )
 from accounts.services import BlacklistService
-from accounts.tasks import send_activation_email
+from accounts.tasks import send_activation_email, send_password_reset_email
 
 
 class LogoutView(APIView):
@@ -94,5 +95,26 @@ class ActivateView(APIView):
         serializer.save()
         return Response(
             {"detail": "Аккаунт активирован. Можно войти."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetRequestView(APIView):
+    """Запрос сброса пароля: {email} → письмо со ссылкой (если юзер есть)."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset"
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.validated_data["user"]
+        if user is not None:
+            send_password_reset_email.delay(user.id)
+        # Всегда 200 — не раскрывать существование email (защита от перебора).
+        return Response(
+            {"detail": "Если аккаунт с таким email существует, письмо отправлено."},
             status=status.HTTP_200_OK,
         )

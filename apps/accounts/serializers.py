@@ -134,3 +134,14 @@ class ActivateSerializer(serializers.Serializer):
         user = self.validated_data["user"]
         user.is_active = True
         user.save(update_fields=["is_active"])
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Запрос сброса пароля: {email}. Нe падает, если email не существует."""
+
+    email = serializers.EmailField()
+
+    def validate(self, attrs):
+        # Не раскрывать существование email: просто кладём user (или None).
+        attrs["user"] = User.objects.filter(email__iexact=attrs["email"]).first()
+        return attrs

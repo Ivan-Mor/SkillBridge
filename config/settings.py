@@ -106,8 +106,7 @@ SIMPLE_JWT = {
     "USER_ID_CLAIM": "user_id",
 }
 
-# Password reset: срок жизни одноразовой ссылки (в секундах). По ТЗ — 1 час.
-# Эту settings автоматически читает django.contrib.auth.tokens.PasswordResetTokenGenerator.
+# Password reset: срок жизни одноразовой ссылки (в секундах).
 PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 
 CORS_ALLOW_ALL_ORIGINS = True
