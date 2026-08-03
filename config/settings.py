@@ -88,6 +88,7 @@ REST_FRAMEWORK = {
         "user": "1000/day",
         "login": env.str("LOGIN_THROTTLE_RATE", default="5/min"),
         "register": env.str("REGISTER_THROTTLE_RATE", default="5/hour"),
+        "password_reset": env.str("PASSWORD_RESET_THROTTLE_RATE", default="5/hour"),
     },
 }
 
@@ -104,6 +105,10 @@ SIMPLE_JWT = {
     "USER_ID_FIELD": "id",
     "USER_ID_CLAIM": "user_id",
 }
+
+# Password reset: срок жизни одноразовой ссылки (в секундах). По ТЗ — 1 час.
+# Эту settings автоматически читает django.contrib.auth.tokens.PasswordResetTokenGenerator.
+PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 
 CORS_ALLOW_ALL_ORIGINS = True
 
