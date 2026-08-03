@@ -55,3 +55,37 @@ def send_activation_email(user_id) -> None:
     )
     msg.attach_alternative(html_body, "text/html")
     msg.send()
+
+
+@shared_task
+def send_password_reset_email(user_id) -> None:
+    """
+    Отправить письмо со ссылкой сброса пароля.
+
+    Токен — default_token_generator (PasswordResetTokenGenerator), одноразовый:
+    после set_password в confirm-view токен автоматически инвалидируется
+    (PasswordResetTokenGenerator привязан к password user'а).
+
+    Ссылка: <FRONTEND_URL>/password-reset?uid=<base64(pk)>&token=<...>.
+    """
+    try:
+        user = User.objects.get(pk=user_id)
+    except User.DoesNotExist:
+        return
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    reset_url = f"{settings.FRONTEND_URL}/password-reset?uid={uid}&token={token}"
+
+    context = {"reset_url": reset_url, "email": user.email}
+    text_body = render_to_string("accounts/emails/password_reset.txt", context)
+    html_body = render_to_string("accounts/emails/password_reset.html", context)
+
+    msg = EmailMultiAlternatives(
+        subject="Сброс пароля SkillBridge",
+        body=text_body,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        to=[user.email],
+    )
+    msg.attach_alternative(html_body, "text/html")
+    msg.send()
