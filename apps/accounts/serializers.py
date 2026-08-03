@@ -145,3 +145,48 @@ class PasswordResetRequestSerializer(serializers.Serializer):
         # Не раскрывать существование email: просто кладём user (или None).
         attrs["user"] = User.objects.filter(email__iexact=attrs["email"]).first()
         return attrs
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """Подтверждение сброса: {uid, token, new_password, new_password2}."""
+
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True)
+    new_password2 = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        # Декодим uid → user.
+        try:
+            uid_decoded = force_str(urlsafe_base64_decode(attrs["uid"]))
+            user = User.objects.get(pk=uid_decoded)
+        except (TypeError, ValueError, OverflowError, User.DoesNotExist) as exc:
+            raise serializers.ValidationError({"uid": "Невалидный uid."}) from exc
+
+        # check_token: False если токен протух/подделан ИЛИ пароль уже сменён
+        # (PasswordResetTokenGenerator привязан к password — одноразовость бесплатна,
+        # в отличие от ActivateSerializer, где нужно было явно проверять is_active).
+        if not default_token_generator.check_token(user, attrs["token"]):
+            raise serializers.ValidationError(
+                {"token": "Невалидный или истекший токен."}
+            )
+
+        if attrs["new_password"] != attrs["new_password2"]:
+            raise serializers.ValidationError({"new_password2": "Пароли не совпадают."})
+
+        # Сложность пароля через AUTH_PASSWORD_VALIDATORS. Здесь передаём user:
+        # UserAttributeSimilarityValidator сработает (пароль ≠ email).
+        try:
+            validate_password(attrs["new_password"], user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                {"new_password": list(exc.messages)}
+            ) from exc
+
+        attrs["user"] = user
+        return attrs
+
+    def save(self):
+        user = self.validated_data["user"]
+        user.set_password(self.validated_data["new_password"])
+        user.save(update_fields=["password"])

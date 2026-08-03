@@ -9,6 +9,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from accounts.serializers import (
     ActivateSerializer,
     BlacklistTokenRefreshSerializer,
+    PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     RegisterSerializer,
 )
@@ -116,5 +117,21 @@ class PasswordResetRequestView(APIView):
         # Всегда 200 — не раскрывать существование email (защита от перебора).
         return Response(
             {"detail": "Если аккаунт с таким email существует, письмо отправлено."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    """Подтверждение сброса пароля: POST {uid, token, new_password, new_password2}."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(
+            {"detail": "Пароль изменён. Можно войти с новым паролем."},
             status=status.HTTP_200_OK,
         )

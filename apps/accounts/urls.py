@@ -8,6 +8,7 @@ from accounts.views import (
     BlacklistTokenRefreshView,
     LoginView,
     LogoutView,
+    PasswordResetConfirmView,
     PasswordResetRequestView,
     RegisterView,
 )
@@ -19,6 +20,11 @@ urlpatterns = [
         "password/reset/",
         PasswordResetRequestView.as_view(),
         name="password_reset_request",
+    ),
+    path(
+        "password/reset/confirm/",
+        PasswordResetConfirmView.as_view(),
+        name="password_reset_confirm",
     ),
     path("login/", LoginView.as_view(), name=""),
     path("refresh/", BlacklistTokenRefreshView.as_view(), name=""),
