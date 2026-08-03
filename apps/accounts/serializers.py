@@ -172,9 +172,7 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
             )
 
         if attrs["new_password"] != attrs["new_password2"]:
-            raise serializers.ValidationError(
-                {"new_password2": "Пароли не совпадают."}
-            )
+            raise serializers.ValidationError({"new_password2": "Пароли не совпадают."})
 
         # Сложность пароля через AUTH_PASSWORD_VALIDATORS. Здесь передаём user:
         # UserAttributeSimilarityValidator сработает (пароль ≠ email).
