@@ -24,5 +24,6 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("health/", HealthCheckView.as_view(), name="health-check"),
     path("api/", include("profiles.urls")),
+    path("api/", include("skills.urls")),
     path("api/auth/", include("accounts.urls")),
 ]
