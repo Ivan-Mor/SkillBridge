@@ -12,9 +12,6 @@ class SkillViewSet(ReadOnlyModelViewSet):
     Read-only справочник навыков: list/retrieve.
 
     Фильтр: ?category=PROGRAMMING. Поиск: ?search=python (по title/description).
-    list идёт через queryset (а не через services.get_all_skills) — чтобы
-    работали пагинация/фильтры/SearchFilter из коробки. services.get_all_skills
-    (+ signals) оставлены как легковесный кэш для будущих UI-dropdown.
     """
 
     queryset = Skill.objects.all()

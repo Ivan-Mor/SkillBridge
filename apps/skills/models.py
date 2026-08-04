@@ -24,6 +24,7 @@ class Skill(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        ordering = ["title"]
         indexes = [
             models.Index(fields=["category"]),
         ]
