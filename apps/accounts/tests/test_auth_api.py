@@ -1,6 +1,5 @@
 import pytest
 from django.contrib.auth import get_user_model
-from django.core.cache import cache
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
@@ -23,14 +22,6 @@ def api_client():
 @pytest.fixture
 def user(db):
     return User.objects.create_user(email=EMAIL, password=PASSWORD)
-
-
-@pytest.fixture(autouse=True)
-def _isolate_cache():
-    """Сбрасывать blacklist (cache) до и после каждого теста — изоляция."""
-    cache.clear()
-    yield
-    cache.clear()
 
 
 @pytest.mark.django_db
