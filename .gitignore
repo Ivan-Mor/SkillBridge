@@ -21,3 +21,12 @@ skillbridge_memory/
 .pr_body.md
 docs/
 
+# Тестирование и покрытие
+htmlcov/
+.coverage
+.coverage.*
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+
