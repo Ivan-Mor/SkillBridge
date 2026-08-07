@@ -1,7 +1,8 @@
 # views.py
 import logging
+
 from django.core.cache import cache
-from django.db.models.signals import post_save, post_delete
+from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -28,7 +29,7 @@ class MatchListView(APIView):
             try:
                 matches = get_matches_for_user(user)
                 cache.set(cache_key, matches, timeout=CACHE_TIMEOUT)
-            except Exception as e:
+            except Exception:
                 logger.exception("Failed to get matches for user %s", user.pk)
                 return Response(
                     {"detail": "Internal server error"},
