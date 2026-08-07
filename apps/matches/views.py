@@ -31,18 +31,15 @@ class MatchListView(APIView):
                 cache.set(cache_key, matches, timeout=CACHE_TIMEOUT)
             except Exception:
                 logger.exception("Failed to get matches for user %s", user.pk)
-                return Response(
-                    {"detail": "Internal server error"},
-                    status=500
-                )
+                return Response({"detail": "Internal server error"}, status=500)
 
         serializer = MatchSerializer(matches, many=True)
         return Response(serializer.data)
 
 
 # Инвалидация кэша при изменении навыков пользователя
-@receiver(post_save, sender='profiles.UserSkill')
-@receiver(post_delete, sender='profiles.UserSkill')
+@receiver(post_save, sender="profiles.UserSkill")
+@receiver(post_delete, sender="profiles.UserSkill")
 def invalidate_matches_cache(instance, **kwargs):
     user_id = instance.user_id
     cache_key = CACHE_KEY_TEMPLATE.format(user_id=user_id)
