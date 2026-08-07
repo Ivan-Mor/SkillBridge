@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "accounts",
     "common",
+    "matches",
     "profiles",
     "reviews",
     "skills",
