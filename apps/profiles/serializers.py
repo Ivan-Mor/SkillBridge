@@ -36,3 +36,17 @@ class UserSkillSerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = ("id", "skill_title", "skill_category", "created_at")
+
+    def validate(self, attrs):
+        # UniqueConstraint(user, skill, type) НЕ валидируется DRF автоматически
+        # (составной unique + user подставляется в perform_create, не от клиента).
+        # Проверяем явно при create — иначе дубликат дойдёт до БД → IntegrityError.
+        if self.instance is None:
+            request = self.context["request"]
+            if UserSkill.objects.filter(
+                user=request.user, skill=attrs["skill"], type=attrs["type"]
+            ).exists():
+                raise serializers.ValidationError(
+                    {"skill": "Этот навык уже добавлен с таким типом."}
+                )
+        return attrs
