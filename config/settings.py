@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "profiles",
     "reviews",
     "skills",
+    "certificates",
     "rest_framework",
     "rest_framework.authtoken",
     "django_filters",
