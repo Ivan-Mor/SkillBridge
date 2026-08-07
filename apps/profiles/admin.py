@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import UserProfile
+from .models import UserProfile, UserSkill
 
 
 @admin.register(UserProfile)
@@ -20,3 +20,11 @@ class UserProfileAdmin(admin.ModelAdmin):
 
     has_avatar.boolean = True
     has_avatar.short_description = "Аватар"
+
+
+@admin.register(UserSkill)
+class UserSkillAdmin(admin.ModelAdmin):
+    list_display = ("user", "skill", "type", "level", "created_at")
+    list_filter = ("type", "level", "skill__category")
+    search_fields = ("user__email", "skill__title")
+    raw_id_fields = ("user", "skill")
