@@ -10,7 +10,6 @@ from skills.models import Skill
 
 
 class CertificateAPITest(APITestCase):
-
     def setUp(self):
         self.user = User.objects.create_user(
             email="user@test.com",
@@ -39,7 +38,6 @@ class CertificateAPITest(APITestCase):
             content_type="image/png",
         )
 
-        
     def test_create_certificate(self):
         """
         Авторизованный пользователь может загрузить сертификат.
@@ -71,12 +69,9 @@ class CertificateAPITest(APITestCase):
         Неавторизованный пользователь не может получить список сертификатов.
         """
 
-        response = self.client.get(
-            "/api/certificates/"
-        )
+        response = self.client.get("/api/certificates/")
 
         self.assertEqual(
             response.status_code,
             status.HTTP_401_UNAUTHORIZED,
         )
-
