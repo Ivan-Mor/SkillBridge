@@ -1,15 +1,13 @@
-from django.core.files.uploadedfile import SimpleUploadedFile
+from io import BytesIO
 
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from accounts.models import User
 from skills.models import Skill
 
-from .models import Certificate
-
-from io import BytesIO
-from PIL import Image
 
 class CertificateAPITest(APITestCase):
 
