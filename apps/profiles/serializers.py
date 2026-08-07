@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import UserProfile
+from .models import UserProfile, UserSkill
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -16,3 +16,23 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if obj.avatar:
             return obj.avatar.url
         return None
+
+
+class UserSkillSerializer(serializers.ModelSerializer):
+    """Навык пользователя. skill — writable (pk), skill_title/category — для display."""
+
+    skill_title = serializers.CharField(source="skill.title", read_only=True)
+    skill_category = serializers.CharField(source="skill.category", read_only=True)
+
+    class Meta:
+        model = UserSkill
+        fields = (
+            "id",
+            "skill",
+            "type",
+            "level",
+            "skill_title",
+            "skill_category",
+            "created_at",
+        )
+        read_only_fields = ("id", "skill_title", "skill_category", "created_at")
