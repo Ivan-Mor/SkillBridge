@@ -40,3 +40,51 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"Профиль: {self.user.email}"
+
+
+class UserSkill(models.Model):
+    """Навык пользователя: что преподаёт (TEACH) или учит (LEARN)."""
+
+    class Type(models.TextChoices):
+        TEACH = "TEACH", "Преподаю"
+        LEARN = "LEARN", "Учу"
+
+    class Level(models.TextChoices):
+        BEGINNER = "BEGINNER", "Начинающий"
+        INTERMEDIATE = "INTERMEDIATE", "Средний"
+        EXPERT = "EXPERT", "Эксперт"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="skills",
+        verbose_name="Пользователь",
+    )
+    skill = models.ForeignKey(
+        "skills.Skill",
+        on_delete=models.CASCADE,
+        related_name="user_skills",
+        verbose_name="Навык",
+    )
+    type = models.CharField(max_length=5, choices=Type.choices, verbose_name="Тип")
+    level = models.CharField(
+        max_length=12,
+        choices=Level.choices,
+        default=Level.INTERMEDIATE,
+        verbose_name="Уровень",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Добавлен")
+
+    class Meta:
+        verbose_name = "Навык пользователя"
+        verbose_name_plural = "Навыки пользователей"
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "skill", "type"],
+                name="uniq_user_skill_type",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user.email} — {self.get_type_display()} {self.skill.title}"
