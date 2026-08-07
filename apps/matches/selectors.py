@@ -70,8 +70,9 @@ def get_user_skill_sets(user):
     for us in UserSkill.objects.filter(user=user, type=UserSkill.Type.LEARN):
         learn[us.skill_id] = us.level
     teach = set(
-        UserSkill.objects.filter(user=user, type=UserSkill.Type.TEACH)
-        .values_list("skill_id", flat=True)
+        UserSkill.objects.filter(user=user, type=UserSkill.Type.TEACH).values_list(
+            "skill_id", flat=True
+        )
     )
     return learn, teach
 
