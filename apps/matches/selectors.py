@@ -39,15 +39,17 @@ MATCH_LIMIT = 20
 def get_matches_for_user(user):
     """Возвращает список мэтчей (dict) для user, отсортированных по score desc."""
     learn_skill_ids = set(
-        UserSkill.objects.filter(user=user, type=UserSkill.Type.LEARN)
-        .values_list("skill_id", flat=True)
+        UserSkill.objects.filter(user=user, type=UserSkill.Type.LEARN).values_list(
+            "skill_id", flat=True
+        )
     )
     if not learn_skill_ids:
         return []  # A ничего не хочет учить → мэтчить нечего
 
     teach_skill_ids = set(
-        UserSkill.objects.filter(user=user, type=UserSkill.Type.TEACH)
-        .values_list("skill_id", flat=True)
+        UserSkill.objects.filter(user=user, type=UserSkill.Type.TEACH).values_list(
+            "skill_id", flat=True
+        )
     )
 
     # B TEACH ∩ A LEARN → они могут научить A (they_teach_me).
@@ -83,9 +85,7 @@ def get_matches_for_user(user):
 
     # Skill-meta для display (id → {title, category}).
     relevant_skill_ids = {sid for pairs in they_teach_me.values() for sid, _ in pairs}
-    relevant_skill_ids.update(
-        sid for sids in i_teach_them.values() for sid in sids
-    )
+    relevant_skill_ids.update(sid for sids in i_teach_them.values() for sid in sids)
     skills_map = {
         s.pk: {"id": s.pk, "title": s.title, "category": s.category}
         for s in Skill.objects.filter(pk__in=relevant_skill_ids)
@@ -119,9 +119,7 @@ def get_matches_for_user(user):
             else 0
         )
         score = (
-            mutual * MUTUAL_WEIGHT
-            + mentor_level * MENTOR_LEVEL_WEIGHT
-            + activity_bonus
+            mutual * MUTUAL_WEIGHT + mentor_level * MENTOR_LEVEL_WEIGHT + activity_bonus
         )
 
         matches.append(
