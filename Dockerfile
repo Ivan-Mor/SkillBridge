@@ -13,7 +13,7 @@ RUN groupadd --gid 1000 app \
  && useradd --uid 1000 --gid app --create-home app \
  && mkdir -p /opt/venv && chown -R app:app /opt/venv
 
-COPY --from=ghcr.io/astral-sh/uv:0.11.16 /uv /bin/uv
+RUN pip install --no-cache-dir uv==0.11.16
 
 COPY pyproject.toml uv.lock ./
 # --dev: ставим dev-зависимости (pytest, ruff) для dev-контейнера.

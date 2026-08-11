@@ -1,23 +1,23 @@
-# views.py
 import logging
 
 from django.core.cache import cache
-from django.db.models.signals import post_delete, post_save
-from django.dispatch import receiver
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .constants import CACHE_KEY_TEMPLATE, CACHE_TIMEOUT
 from .selectors import get_matches_for_user
 from .serializers import MatchSerializer
 
 logger = logging.getLogger(__name__)
 
-CACHE_KEY_TEMPLATE = "matches:v1:user:{user_id}"
-CACHE_TIMEOUT = 60 * 15  # 15 минут
-
 
 class MatchListView(APIView):
+    """GET /api/matches/ — мэтчи для текущего юзера (кэш Redis, TTL 15m).
+
+    Кэш инвалидируется signals.py при изменении UserSkill (см. MatchesConfig.ready).
+    """
+
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -30,18 +30,9 @@ class MatchListView(APIView):
                 matches = get_matches_for_user(user)
                 cache.set(cache_key, matches, timeout=CACHE_TIMEOUT)
             except Exception:
+                # DRF и так отдаст 500, но логируем явно для observability.
                 logger.exception("Failed to get matches for user %s", user.pk)
                 return Response({"detail": "Internal server error"}, status=500)
 
         serializer = MatchSerializer(matches, many=True)
         return Response(serializer.data)
-
-
-# Инвалидация кэша при изменении навыков пользователя
-@receiver(post_save, sender="profiles.UserSkill")
-@receiver(post_delete, sender="profiles.UserSkill")
-def invalidate_matches_cache(instance, **kwargs):
-    user_id = instance.user_id
-    cache_key = CACHE_KEY_TEMPLATE.format(user_id=user_id)
-    cache.delete(cache_key)
-    logger.debug("Invalidated matches cache for user %s", user_id)
