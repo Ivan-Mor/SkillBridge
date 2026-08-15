@@ -5,7 +5,7 @@ from .models import UserProfile, UserSkill
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "country", "bio_short", "has_avatar")
+    list_display = ("user", "country", "avg_rating", "bio_short", "has_avatar")
     list_filter = ("country",)
     search_fields = ("user__email", "bio")
     raw_id_fields = ("user", "friends")
