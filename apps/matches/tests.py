@@ -161,6 +161,29 @@ def test_scoring_includes_avg_rating(user, skill_python):
     assert matches[0]["score"] == 14530
 
 
+@pytest.mark.django_db
+def test_scoring_includes_karma_debt(user, skill_python):
+    # score = 1*10000 + 0*1000 + 1*100 + 30 + 0 = 10130.
+    b = _make_user("b@x.com")
+    b.karma_debt = 1
+    b.save(update_fields=["karma_debt"])
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    matches = get_matches_for_user(user)
+    assert matches[0]["score"] == 10130
+
+
+@pytest.mark.django_db
+def test_learner_with_karma_debt_gets_no_matches(user, skill_python):
+    user.karma_debt = 1
+    user.save(update_fields=["karma_debt"])
+    b = _make_user("b@x.com")
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+    assert get_matches_for_user(user) == []
+
+
 # --- API + кэш ---
 
 

@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "matches",
     "profiles",
     "reviews",
+    "session_logs",
     "skills",
     "certificates",
     "rest_framework",

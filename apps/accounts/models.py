@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.core.validators import MaxValueValidator
 from django.db import models
 
 
@@ -48,6 +49,15 @@ class User(AbstractUser):
     )
     last_seen = models.DateTimeField(null=True, blank=True, verbose_name="Был в сети")
     is_blocked = models.BooleanField(default=False, verbose_name="Заблокирован")
+    karma_debt = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Карма-долг",
+    )
+    learn_unpaid = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(2)],
+        verbose_name="Сессии учеником до долга",
+    )
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
