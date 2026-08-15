@@ -12,6 +12,8 @@ class UserAdmin(BaseUserAdmin):
         "is_active",
         "is_staff",
         "is_blocked",
+        "karma_debt",
+        "learn_unpaid",
         "last_seen",
     )
     list_filter = ("role", "is_active", "is_staff", "is_blocked")
@@ -22,7 +24,16 @@ class UserAdmin(BaseUserAdmin):
         (None, {"fields": ("email", "password")}),
         (
             "Личная информация",
-            {"fields": ("first_name", "last_name", "role", "last_seen")},
+            {
+                "fields": (
+                    "first_name",
+                    "last_name",
+                    "role",
+                    "last_seen",
+                    "karma_debt",
+                    "learn_unpaid",
+                )
+            },
         ),
         (
             "Permissions",
