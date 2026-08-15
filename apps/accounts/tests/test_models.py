@@ -54,3 +54,10 @@ def test_str_returns_email():
 def test_last_seen_nullable():
     user = User.objects.create_user(email="ls@example.com", password="pa55word!")
     assert user.last_seen is None
+
+
+@pytest.mark.django_db
+def test_karma_defaults_zero():
+    user = User.objects.create_user(email="k@example.com", password="pa55word!")
+    assert user.karma_debt == 0
+    assert user.learn_unpaid == 0
