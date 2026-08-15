@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from accounts.models import User
+from reviews.models import Review
 
 from .constants import LEARN_TO_DEBT
 from .models import SessionLog
@@ -51,9 +52,11 @@ def cancel_session(session, user):
 
 @transaction.atomic
 def complete_session(session):
-    """COMPLETED + карма. Идемпотентно, если уже COMPLETED."""
+    """COMPLETED + карма. Только если оба отзыва есть. Идемпотентно."""
     session = SessionLog.objects.select_for_update().get(pk=session.pk)
     if session.status == SessionLog.Status.COMPLETED:
+        return session
+    if Review.objects.filter(session=session).count() < 2:
         return session
 
     session.status = SessionLog.Status.COMPLETED
@@ -82,12 +85,15 @@ def confirm_session(session, user):
         return session
     _require_status(session, SessionLog.Status.RATING_PENDING)
 
+    if user.pk not in (session.mentor_id, session.student_id):
+        raise ValidationError({"detail": "Вы не участник этой сессии."})
+    if not Review.objects.filter(session=session, from_user=user).exists():
+        raise ValidationError({"detail": "Сначала оставьте отзыв по этой сессии."})
+
     if user.pk == session.mentor_id:
         session.mentor_confirmed = True
-    elif user.pk == session.student_id:
-        session.student_confirmed = True
     else:
-        raise ValidationError({"detail": "Вы не участник этой сессии."})
+        session.student_confirmed = True
 
     session.save(update_fields=["mentor_confirmed", "student_confirmed"])
     if session.mentor_confirmed and session.student_confirmed:

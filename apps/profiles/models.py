@@ -40,6 +40,11 @@ class UserProfile(models.Model):
         editable=False,
         verbose_name="Средний рейтинг",
     )
+    reviews_count = models.PositiveIntegerField(
+        default=0,
+        editable=False,
+        verbose_name="Число отзывов",
+    )
 
     class Meta:
         verbose_name = "Профиль"
