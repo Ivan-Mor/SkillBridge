@@ -1,3 +1,4 @@
+from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
@@ -145,6 +146,19 @@ def test_scoring_level_delta_bonus(user, skill_python):
 
     matches = get_matches_for_user(user)
     assert matches[0]["score"] == 10030
+
+
+@pytest.mark.django_db
+def test_scoring_includes_avg_rating(user, skill_python):
+    # score = 1*10000 + 4.5*1000 + 30 + 0 = 14530.
+    b = _make_user("b@x.com")
+    b.profile.avg_rating = Decimal("4.50")
+    b.profile.save(update_fields=["avg_rating"])
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    matches = get_matches_for_user(user)
+    assert matches[0]["score"] == 14530
 
 
 # --- API + кэш ---

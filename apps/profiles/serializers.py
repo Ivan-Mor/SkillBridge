@@ -9,8 +9,17 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = UserProfile
-        fields = ["id", "email", "avatar", "avatar_url", "bio", "country", "friends"]
-        read_only_fields = ["id", "email", "avatar_url", "friends"]
+        fields = [
+            "id",
+            "email",
+            "avatar",
+            "avatar_url",
+            "bio",
+            "country",
+            "friends",
+            "avg_rating",
+        ]
+        read_only_fields = ["id", "email", "avatar_url", "friends", "avg_rating"]
 
     def get_avatar_url(self, obj):
         if obj.avatar:

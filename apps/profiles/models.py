@@ -33,6 +33,13 @@ class UserProfile(models.Model):
         verbose_name="Друзья",
         related_name="friend_of",
     )
+    avg_rating = models.DecimalField(
+        max_digits=3,
+        decimal_places=2,
+        default=0,
+        editable=False,
+        verbose_name="Средний рейтинг",
+    )
 
     class Meta:
         verbose_name = "Профиль"

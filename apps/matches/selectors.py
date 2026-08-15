@@ -1,12 +1,14 @@
 """Matching engine: поиск мэтчей для юзера и скоринг.
 
-Алгоритм (MVP, без Reviews/Karma):
+Алгоритм (MVP, без Karma):
   для юзера A находим кандидатов B, у которых есть TEACH-навыки из A.learn_skills,
   скорим по формуле и возвращаем топ-N.
 
-score = mutual * MUTUAL_WEIGHT + level_bonus + activity_bonus
+score = mutual * MUTUAL_WEIGHT + avg_rating * AVG_RATING_WEIGHT
+        + level_bonus + activity_bonus
   где:
     mutual       = |B TEACH ∩ A LEARN| + |A TEACH ∩ B LEARN|  (оба направления обмена)
+    avg_rating   = UserProfile.avg_rating кандидата B (0 если отзывов нет)
     level_bonus  = сумма по skills из they_teach_me бонуса/штрафа за разницу уровней
                    ментора и ученика (delta = LEVEL[B] - LEVEL[A]):
                        delta >= +2 → +30   (EXPERT → BEGINNER, отличный ментор)
@@ -16,8 +18,7 @@ score = mutual * MUTUAL_WEIGHT + level_bonus + activity_bonus
                        delta <= -2 → -100  (сильно слабее)
     activity_bonus = +10 если B был онлайн за последние ACTIVITY_HOURS
 
-Кандидаты с score < MIN_MATCH_SCORE отсекаются. AvgRating (из ТЗ) пока не учтён —
-нет Reviews; добавить в calculate_match_score после Task «Reviews».
+Кандидаты с score < MIN_MATCH_SCORE отсекаются.
 
 Функции разделены для тестируемости (см. code review):
   get_user_skill_sets / find_teachers / find_students / calculate_match_score /
@@ -30,7 +31,7 @@ from datetime import timedelta
 from django.utils import timezone
 
 from accounts.models import User
-from profiles.models import UserSkill
+from profiles.models import UserProfile, UserSkill
 from skills.models import Skill
 
 LEVEL_VALUES = {
@@ -40,6 +41,7 @@ LEVEL_VALUES = {
 }
 
 MUTUAL_WEIGHT = 10000
+AVG_RATING_WEIGHT = 1000
 ACTIVITY_BONUS = 10
 ACTIVITY_HOURS = 24
 MATCH_LIMIT = 20
@@ -124,7 +126,17 @@ def calculate_match_score(they_teach_me, i_teach_them, learn_levels, candidate, 
         and candidate.last_seen >= now - timedelta(hours=ACTIVITY_HOURS)
         else 0
     )
-    return mutual * MUTUAL_WEIGHT + level_bonus + activity_bonus
+
+    try:
+        avg_rating = float(candidate.profile.avg_rating)
+    except UserProfile.DoesNotExist:
+        avg_rating = 0
+    return (
+        mutual * MUTUAL_WEIGHT
+        + avg_rating * AVG_RATING_WEIGHT
+        + level_bonus
+        + activity_bonus
+    )
 
 
 def build_match(candidate, they_teach_me, i_teach_them, skills_map, score):
@@ -157,7 +169,7 @@ def get_matches_for_user(user):
         u.pk: u
         for u in User.objects.filter(
             pk__in=teachers.keys(), is_active=True, is_blocked=False
-        )
+        ).select_related("profile")
     }
 
     # Skill-meta для display (id → {title, category}).
