@@ -1,14 +1,16 @@
 """Matching engine: поиск мэтчей для юзера и скоринг.
 
-Алгоритм (MVP, без Karma):
+Алгоритм:
   для юзера A находим кандидатов B, у которых есть TEACH-навыки из A.learn_skills,
   скорим по формуле и возвращаем топ-N.
+  Если у A karma_debt > 0 — пустой список (нельзя учиться, пока не отдаст долг).
 
 score = mutual * MUTUAL_WEIGHT + avg_rating * AVG_RATING_WEIGHT
-        + level_bonus + activity_bonus
+        + karma_debt * KARMA_DEBT_WEIGHT + level_bonus + activity_bonus
   где:
     mutual       = |B TEACH ∩ A LEARN| + |A TEACH ∩ B LEARN|  (оба направления обмена)
     avg_rating   = UserProfile.avg_rating кандидата B (0 если отзывов нет)
+    karma_debt   = User.karma_debt кандидата B (бонус тем, кому надо отдать долг)
     level_bonus  = сумма по skills из they_teach_me бонуса/штрафа за разницу уровней
                    ментора и ученика (delta = LEVEL[B] - LEVEL[A]):
                        delta >= +2 → +30   (EXPERT → BEGINNER, отличный ментор)
@@ -42,6 +44,7 @@ LEVEL_VALUES = {
 
 MUTUAL_WEIGHT = 10000
 AVG_RATING_WEIGHT = 1000
+KARMA_DEBT_WEIGHT = 100
 ACTIVITY_BONUS = 10
 ACTIVITY_HOURS = 24
 MATCH_LIMIT = 20
@@ -134,6 +137,7 @@ def calculate_match_score(they_teach_me, i_teach_them, learn_levels, candidate, 
     return (
         mutual * MUTUAL_WEIGHT
         + avg_rating * AVG_RATING_WEIGHT
+        + candidate.karma_debt * KARMA_DEBT_WEIGHT
         + level_bonus
         + activity_bonus
     )
@@ -154,6 +158,9 @@ def build_match(candidate, they_teach_me, i_teach_them, skills_map, score):
 
 def get_matches_for_user(user):
     """Оркестрация: найти мэтчи для user, отсортировать по score desc, топ-N."""
+    if user.karma_debt > 0:
+        return []  # должен сначала отдать долг менторством
+
     learn_levels, teach_ids = get_user_skill_sets(user)
     if not learn_levels:
         return []  # A ничего не хочет учить → мэтчить нечего
