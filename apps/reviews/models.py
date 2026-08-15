@@ -4,7 +4,7 @@ from django.db import models
 
 
 class Review(models.Model):
-    """Отзыв одного юзера о другом. Rating 1-5. Пара from→to уникальна."""
+    """Отзыв участника сессии о партнёре. Rating 1-5. Уникален в рамках сессии."""
 
     from_user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -18,6 +18,12 @@ class Review(models.Model):
         related_name="reviews_received",
         verbose_name="Получатель",
     )
+    session = models.ForeignKey(
+        "session_logs.SessionLog",
+        on_delete=models.CASCADE,
+        related_name="reviews",
+        verbose_name="Сессия",
+    )
     rating = models.PositiveSmallIntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(5)],
         verbose_name="Рейтинг",
@@ -29,13 +35,14 @@ class Review(models.Model):
         verbose_name = "Отзыв"
         verbose_name_plural = "Отзывы"
         ordering = ["-created_at"]
-        indexes = [models.Index(fields=["to_user"])]
+        indexes = [
+            models.Index(fields=["to_user"]),
+            models.Index(fields=["session"]),
+        ]
         constraints = [
-            # TODO: В будущем, при внедрении session FK, этот constraint нужно будет
-            # расширить до fields=['from_user', 'to_user', 'session']
             models.UniqueConstraint(
-                fields=["from_user", "to_user"],
-                name="uniq_review_from_to",
+                fields=["from_user", "to_user", "session"],
+                name="uniq_review_from_to_session",
             ),
         ]
 

@@ -18,8 +18,16 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "country",
             "friends",
             "avg_rating",
+            "reviews_count",
         ]
-        read_only_fields = ["id", "email", "avatar_url", "friends", "avg_rating"]
+        read_only_fields = [
+            "id",
+            "email",
+            "avatar_url",
+            "friends",
+            "avg_rating",
+            "reviews_count",
+        ]
 
     def get_avatar_url(self, obj):
         if obj.avatar:

@@ -60,12 +60,22 @@ def _offer(client, peer, skill, role="mentor"):
     )
 
 
-def _complete(mentor_client, student_client, student, skill):
+def _leave_review(client, to_user, session_id, rating=5):
+    return client.post(
+        "/api/reviews/",
+        {"to_user": to_user.pk, "session": session_id, "rating": rating},
+        format="json",
+    )
+
+
+def _complete(mentor_client, student_client, mentor, student, skill):
     resp = _offer(mentor_client, student, skill, role="mentor")
     assert resp.status_code == 201
     sid = resp.data["id"]
     assert student_client.post(f"{URL}{sid}/accept/").status_code == 200
     assert mentor_client.post(f"{URL}{sid}/end/").status_code == 200
+    assert _leave_review(mentor_client, student, sid).status_code == 201
+    assert _leave_review(student_client, mentor, sid).status_code == 201
     assert mentor_client.post(f"{URL}{sid}/confirm/").status_code == 200
     done = student_client.post(f"{URL}{sid}/confirm/")
     assert done.status_code == 200
@@ -146,6 +156,12 @@ def test_accept_end_confirm_flow(mentor_client, authed_student, mentor, student,
     assert ended.status_code == 200
     assert ended.data["status"] == "RATING_PENDING"
 
+    c0 = mentor_client.post(f"{URL}{sid}/confirm/")
+    assert c0.status_code == 400
+
+    assert _leave_review(mentor_client, student, sid).status_code == 201
+    assert _leave_review(authed_student, mentor, sid).status_code == 201
+
     c1 = mentor_client.post(f"{URL}{sid}/confirm/")
     assert c1.status_code == 200
     assert c1.data["status"] == "RATING_PENDING"
@@ -157,9 +173,11 @@ def test_accept_end_confirm_flow(mentor_client, authed_student, mentor, student,
 
 
 @pytest.mark.django_db
-def test_three_learn_increments_debt(mentor_client, authed_student, student, skill):
+def test_three_learn_increments_debt(
+    mentor_client, authed_student, mentor, student, skill
+):
     for _ in range(3):
-        _complete(mentor_client, authed_student, student, skill)
+        _complete(mentor_client, authed_student, mentor, student, skill)
 
     student.refresh_from_db()
     assert student.karma_debt == 1
@@ -170,7 +188,7 @@ def test_three_learn_increments_debt(mentor_client, authed_student, student, ski
 def test_teach_decrements_debt(mentor_client, authed_student, mentor, student, skill):
     mentor.karma_debt = 1
     mentor.save(update_fields=["karma_debt"])
-    _complete(mentor_client, authed_student, student, skill)
+    _complete(mentor_client, authed_student, mentor, student, skill)
 
     mentor.refresh_from_db()
     assert mentor.karma_debt == 0

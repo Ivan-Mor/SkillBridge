@@ -110,3 +110,11 @@ clean:  ## Удалить локальные кэши
 	@find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 	@rm -rf .pytest_cache .ruff_cache .coverage htmlcov 2>/dev/null || true
 	@echo "Кэши очищены"
+
+.PHONY: test-cov
+test-cov:
+	docker compose exec web pytest --cov=. --cov-report=term-missing
+
+.PHONY: test-cov-html
+test-cov-html:
+	docker compose exec web pytest --cov=. --cov-report=html
