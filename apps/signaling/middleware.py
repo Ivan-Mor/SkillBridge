@@ -4,6 +4,7 @@ from urllib.parse import parse_qs
 
 from channels.db import database_sync_to_async
 from django.contrib.auth.models import AnonymousUser
+from django.db import connections
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.exceptions import TokenError
 
@@ -14,9 +15,14 @@ WS_CLOSE_UNAUTHORIZED = 4401
 
 @database_sync_to_async
 def authenticate_token(raw_token: str):
-    authenticator = JWTAuthentication()
-    validated_token = authenticator.get_validated_token(raw_token)
-    return authenticator.get_user(validated_token)
+    try:
+        authenticator = JWTAuthentication()
+        validated_token = authenticator.get_validated_token(raw_token)
+        return authenticator.get_user(validated_token)
+    finally:
+        # Thread-local коннект: close_old_connections живой не закрывает,
+        # а WebsocketCommunicator ещё и патчит его в no-op.
+        connections.close_all()
 
 
 def _token_from_scope(scope):

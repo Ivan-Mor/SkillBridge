@@ -1,8 +1,10 @@
 import pytest
 from asgiref.sync import sync_to_async
+from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.db import connections
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from accounts.services import BlacklistService
@@ -32,9 +34,13 @@ def _authed_app(seen):
     return JwtAuthMiddleware(accept_app)
 
 
-async def _create_user(**kwargs):
+@database_sync_to_async
+def _create_user(**kwargs):
     # UserManager.create_user — синхронный, acreate_user в Django нет.
-    return await sync_to_async(User.objects.create_user)(**kwargs)
+    try:
+        return User.objects.create_user(**kwargs)
+    finally:
+        connections.close_all()
 
 
 @pytest.mark.asyncio
