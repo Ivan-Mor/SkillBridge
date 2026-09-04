@@ -15,14 +15,39 @@ class CertificateViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        """
-        Пользователь видит:
-        - свои сертификаты;
-        - чужие, если они подтверждены.
-        """
-        return Certificate.objects.filter(
-            Q(user=self.request.user) | Q(is_verified=True)
-        ).select_related(
+        user = self.request.user
+
+        if self.action == "list":
+            queryset = Certificate.objects.filter(
+                user=user,
+            )
+
+        elif self.action in ["verify", "reject"]:
+            if user.role in (
+                user.Role.MODERATOR,
+                user.Role.ADMIN,
+            ):
+                queryset = Certificate.objects.all()
+            else:
+                queryset = Certificate.objects.filter(
+                    Q(user=user) | Q(is_verified=True)
+                )
+
+        elif self.action == "destroy":
+            if user.role in (
+                user.Role.MODERATOR,
+                user.Role.ADMIN,
+            ):
+                queryset = Certificate.objects.all()
+            else:
+                queryset = Certificate.objects.filter(
+                    user=user,
+                )
+
+        else:
+            queryset = Certificate.objects.filter(Q(user=user) | Q(is_verified=True))
+
+        return queryset.select_related(
             "user",
             "skill",
             "verified_by",
