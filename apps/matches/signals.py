@@ -1,10 +1,11 @@
 import logging
 
 from django.core.cache import cache
+from django.db import transaction
 from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
-from .constants import CACHE_KEY_TEMPLATE
+from .cache_keys import bump_matches_generation, matches_cache_key
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,18 @@ def invalidate_matches_cache(instance, **kwargs):
     Signal подключается в MatchesConfig.ready() → работает во всех сценариях:
     request-flow, tests, management commands, migrations.
     """
-    cache_key = CACHE_KEY_TEMPLATE.format(user_id=instance.user_id)
+    cache_key = matches_cache_key(instance.user_id)
     cache.delete(cache_key)
     logger.debug("Invalidated matches cache for user %s", instance.user_id)
+
+
+@receiver(post_save, sender="reviews.Review")
+@receiver(post_delete, sender="reviews.Review")
+def bump_matches_generation_on_review(instance, **kwargs):
+    """Сменить поколение кэша мэтчей после коммита отзыва.
+
+    avg_rating пересчитывается в reviews.signals в том же post_save/post_delete.
+    Бамп только в on_commit: иначе GET может пересчитать score, пока в БД
+    ещё старый avg_rating (matches в INSTALLED_APPS раньше reviews).
+    """
+    transaction.on_commit(bump_matches_generation)

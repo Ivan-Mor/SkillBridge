@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
-from django.db import models
+from django.db import models, transaction
 
 
 class Review(models.Model):
@@ -48,3 +48,10 @@ class Review(models.Model):
 
     def __str__(self):
         return f"{self.from_user.email} → {self.to_user.email}: {self.rating}/5"
+
+    def save(self, *args, **kwargs):
+        # post_save у Django идёт уже после INSERT, вне atomic. Один atomic
+        # на save + сигналы: avg_rating и bump поколения (on_commit) в одной
+        # транзакции, иначе on_commit сработает сразу — до UPDATE рейтинга.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
