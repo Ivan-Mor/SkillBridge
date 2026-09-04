@@ -100,3 +100,17 @@ def test_anonymous_request_does_not_set_last_seen(api_client, user):
     user.refresh_from_db()
 
     assert user.last_seen is None
+
+
+@pytest.mark.django_db
+def test_health_with_jwt_does_not_update_last_seen(api_client, user):
+    assert user.last_seen is None
+
+    authenticate(api_client, user)
+    response = api_client.get("/health/")
+
+    assert response.status_code == 200
+
+    user.refresh_from_db()
+
+    assert user.last_seen is None

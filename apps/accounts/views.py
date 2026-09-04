@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from accounts.models import User
 from accounts.serializers import (
     ActivateSerializer,
     BlacklistTokenRefreshSerializer,
@@ -54,10 +55,11 @@ class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        user = request.user
-
-        profile = user.profile
-        skills = user.skills.select_related("skill").all()
+        user = (
+            User.objects.select_related("profile")
+            .prefetch_related("skills__skill")
+            .get(pk=request.user.pk)
+        )
 
         return Response(
             {
@@ -66,9 +68,9 @@ class MeView(APIView):
                 "role": user.role,
                 "karma_debt": user.karma_debt,
                 "learn_unpaid": user.learn_unpaid,
-                "profile": UserProfileSerializer(profile).data,
+                "profile": UserProfileSerializer(user.profile).data,
                 "skills": UserSkillSerializer(
-                    skills,
+                    user.skills.all(),
                     many=True,
                 ).data,
             },

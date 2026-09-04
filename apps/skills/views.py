@@ -1,10 +1,18 @@
+from django.db import transaction
+from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
+from rest_framework import mixins, status
+from rest_framework.decorators import action
 from rest_framework.filters import SearchFilter
-from rest_framework.permissions import AllowAny
-from rest_framework.viewsets import ReadOnlyModelViewSet
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 
-from .models import Skill
-from .serializers import SkillSerializer
+from accounts.models import User
+from certificates.permissions import IsModerator
+
+from .models import Skill, SkillRequest
+from .serializers import SkillRequestSerializer, SkillSerializer
 
 
 class SkillViewSet(ReadOnlyModelViewSet):
@@ -23,3 +31,75 @@ class SkillViewSet(ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_fields = ["category"]
     search_fields = ["title", "description"]
+
+
+class SkillRequestViewSet(
+    mixins.CreateModelMixin,
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    GenericViewSet,
+):
+    """
+    Заявки на новый навык.
+
+    list/create/retrieve — свои заявки. Модератор на retrieve/approve/reject
+    видит все заявки (иначе нельзя одобрить чужой pk). Список даже у
+    модератора — только свои; очередь модерации — admin или retrieve по pk.
+    """
+
+    serializer_class = SkillRequestSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["get", "post", "head", "options"]
+    filterset_fields = ["status"]
+
+    def get_queryset(self):
+        qs = SkillRequest.objects.select_related("user", "reviewed_by")
+        user = self.request.user
+
+        if self.action in ("retrieve", "approve", "reject") and user.role in (
+            User.Role.MODERATOR,
+            User.Role.ADMIN,
+        ):
+            return qs
+
+        return qs.filter(user=user)
+
+    def get_permissions(self):
+        if self.action in ("approve", "reject"):
+            return [IsAuthenticated(), IsModerator()]
+        return [IsAuthenticated()]
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def approve(self, request, pk=None):
+        skill_request = self.get_object()
+        if skill_request.status == SkillRequest.Status.APPROVED:
+            return Response(status=status.HTTP_200_OK)
+
+        skill = Skill.objects.filter(title__iexact=skill_request.title).first()
+        if skill is None:
+            Skill.objects.get_or_create(
+                title=skill_request.title,
+                defaults={"category": skill_request.category},
+            )
+
+        skill_request.status = SkillRequest.Status.APPROVED
+        skill_request.reviewed_by = request.user
+        skill_request.reviewed_at = timezone.now()
+        skill_request.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+        return Response(status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        skill_request = self.get_object()
+        if skill_request.status == SkillRequest.Status.REJECTED:
+            return Response(status=status.HTTP_200_OK)
+
+        skill_request.status = SkillRequest.Status.REJECTED
+        skill_request.reviewed_by = request.user
+        skill_request.reviewed_at = timezone.now()
+        skill_request.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+        return Response(status=status.HTTP_200_OK)
