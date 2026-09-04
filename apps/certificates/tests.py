@@ -509,7 +509,7 @@ class CertificateAPITest(APITestCase):
             user=self.user,
             skill=self.skill,
             file=self.image,
-            is_verified=True,   
+            is_verified=True,
             verified_by=self.moderator,
         )
 
@@ -746,4 +746,3 @@ class CertificateAPITest(APITestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
-        

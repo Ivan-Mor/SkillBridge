@@ -55,19 +55,18 @@ class CertificateSerializer(serializers.ModelSerializer):
         if instance and "skill" in attrs:
             skill = attrs["skill"]
 
-            if Certificate.objects.filter(
-                user=self.context["request"].user,
-                skill=skill,
-            ).exclude(
-                pk=instance.pk,
-            ).exists():
+            if (
+                Certificate.objects.filter(
+                    user=self.context["request"].user,
+                    skill=skill,
+                )
+                .exclude(
+                    pk=instance.pk,
+                )
+                .exists()
+            ):
                 raise serializers.ValidationError(
-                    {
-                        "skill": (
-                            "У вас уже есть сертификат "
-                            "для этого навыка."
-                        )
-                    }
+                    {"skill": ("У вас уже есть сертификат для этого навыка.")}
                 )
 
         return attrs
