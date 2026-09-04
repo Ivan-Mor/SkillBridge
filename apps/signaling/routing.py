@@ -1,3 +1,9 @@
-"""WebSocket URL patterns. Consumers появятся в 4.4.3."""
+"""WebSocket URL patterns."""
 
-websocket_urlpatterns = []
+from django.urls import path
+
+from .consumers import SessionConsumer
+
+websocket_urlpatterns = [
+    path("ws/sessions/<str:session_id>/", SessionConsumer.as_asgi()),
+]
