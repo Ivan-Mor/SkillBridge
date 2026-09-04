@@ -9,12 +9,14 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from accounts.serializers import (
     ActivateSerializer,
     BlacklistTokenRefreshSerializer,
+    PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
     RegisterSerializer,
 )
 from accounts.services import BlacklistService
 from accounts.tasks import send_activation_email, send_password_reset_email
+from profiles.serializers import UserProfileSerializer, UserSkillSerializer
 
 
 class LogoutView(APIView):
@@ -42,6 +44,65 @@ class LogoutView(APIView):
 
         return Response(
             {"detail": "Successfully logged out."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class MeView(APIView):
+    """Возвращает данные текущего авторизованного пользователя."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+
+        profile = user.profile
+        skills = user.skills.select_related("skill").all()
+
+        return Response(
+            {
+                "id": user.id,
+                "email": user.email,
+                "role": user.role,
+                "karma_debt": user.karma_debt,
+                "learn_unpaid": user.learn_unpaid,
+                "profile": UserProfileSerializer(profile).data,
+                "skills": UserSkillSerializer(
+                    skills,
+                    many=True,
+                ).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordChangeView(APIView):
+    """Смена пароля авторизованным пользователем."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        serializer = PasswordChangeSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        # Отзываем текущий access token.
+        BlacklistService.add(str(request.auth))
+
+        # Refresh передаётся клиентом опционально.
+        refresh = request.data.get("refresh")
+        if refresh:
+            try:
+                BlacklistService.add(refresh)
+            except TokenError:
+                # Невалидный/протухший refresh не мешает смене пароля.
+                pass
+
+        return Response(
+            {"detail": "Пароль успешно изменён."},
             status=status.HTTP_200_OK,
         )
 
