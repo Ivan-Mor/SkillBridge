@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .models import SessionLog
-from .serializers import SessionLogSerializer
+from .serializers import ChatMessageSerializer, SessionLogSerializer
 from .services import accept_session, cancel_session, confirm_session, end_session
 
 
@@ -15,7 +15,7 @@ class SessionLogViewSet(
     mixins.ListModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Сессии: offer + accept/end/confirm/cancel. Чужие → 404."""
+    """Сессии: offer + accept/end/confirm/cancel + история чата. Чужие → 404."""
 
     serializer_class = SessionLogSerializer
     permission_classes = [IsAuthenticated]
@@ -45,3 +45,14 @@ class SessionLogViewSet(
     @action(detail=True, methods=["post"])
     def cancel(self, request, pk=None):
         return self._act(request, cancel_session)
+
+    @action(detail=True, methods=["get"], serializer_class=ChatMessageSerializer)
+    def messages(self, request, pk=None):
+        session = self.get_object()
+        queryset = session.messages.order_by("-created_at", "-id")
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)

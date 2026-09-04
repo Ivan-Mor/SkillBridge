@@ -30,3 +30,6 @@ coverage.xml
 *.cover
 *.py,cover
 
+# Cursor
+.cursor/
+

@@ -85,9 +85,11 @@ dbshell:  ## psql внутри контейнера db
 # ============ Качество кода ============
 
 test:  ## pytest (в контейнере, с тестовой БД)
+	$(DC) exec -u root web uv sync --frozen --dev
 	$(DC) exec web pytest -v
 
 test-app:  ## pytest для конкретного приложения. Пример: make test-app app=accounts
+	$(DC) exec -u root web uv sync --frozen --dev
 	$(DC) exec web pytest apps/$(app)/ -v
 
 lint:  ## ruff check (на хосте)
@@ -113,8 +115,10 @@ clean:  ## Удалить локальные кэши
 
 .PHONY: test-cov
 test-cov:
+	docker compose exec -u root web uv sync --frozen --dev
 	docker compose exec web pytest --cov=. --cov-report=term-missing
 
 .PHONY: test-cov-html
 test-cov-html:
+	docker compose exec -u root web uv sync --frozen --dev
 	docker compose exec web pytest --cov=. --cov-report=html
