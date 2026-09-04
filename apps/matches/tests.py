@@ -6,14 +6,21 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from rest_framework.test import APIClient
 
+from matches.cache_keys import (
+    bump_matches_generation,
+    get_matches_generation,
+    matches_cache_key,
+)
+from matches.constants import MATCHES_GEN_KEY
 from matches.selectors import _level_delta_score, get_matches_for_user
 from profiles.models import UserSkill
+from reviews.models import Review
+from session_logs.models import SessionLog
 from skills.models import Skill
 
 User = get_user_model()
 
 URL = "/api/matches/"
-CACHE_KEY_TPL = "matches:v1:user:{user_id}"
 PASS = "Pass1234!"
 
 
@@ -230,9 +237,54 @@ def test_cache_invalidated_on_userskill_change(authed_client, user, skill_python
     _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
 
     authed_client.get(URL)  # prime cache
-    key = CACHE_KEY_TPL.format(user_id=user.pk)
+    key = matches_cache_key(user.pk)
     assert cache.get(key) is not None
 
     # Любое изменение UserSkill user'а → signal → cache.delete.
     _add_us(user, skill_python, UserSkill.Type.TEACH)
     assert cache.get(key) is None
+
+
+def test_bump_matches_generation_add_then_incr():
+    # Нет ключа → add ставит 1; повтор → incr. Без django_db: только кэш.
+    assert get_matches_generation() == 0
+    bump_matches_generation()
+    assert get_matches_generation() == 1
+    bump_matches_generation()
+    assert get_matches_generation() == 2
+
+
+def test_matches_generation_coerces_to_int():
+    cache.set(MATCHES_GEN_KEY, "3", timeout=None)
+    assert get_matches_generation() == 3
+    assert matches_cache_key(42) == "matches:v1:g3:user:42"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cache_invalidated_on_review(authed_client, user, skill_python):
+    # Отзыв о B меняет avg_rating B; кэш A живёт до 15 мин, пока не сменится gen.
+    # transaction=True: on_commit реально стреляет (TestCase откатывает транзакцию).
+    b = _make_user("b@x.com")
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    resp = authed_client.get(URL)
+    assert resp.status_code == 200
+    assert resp.data[0]["score"] == 10030  # рейтинга ещё нет
+    old_gen = get_matches_generation()
+    old_key = matches_cache_key(user.pk)
+    assert cache.get(old_key) is not None
+
+    session = SessionLog.objects.create(
+        mentor=b,
+        student=user,
+        skill=skill_python,
+        offered_by=user,
+        status=SessionLog.Status.RATING_PENDING,
+    )
+    Review.objects.create(from_user=user, to_user=b, session=session, rating=5)
+
+    assert get_matches_generation() == old_gen + 1
+    # Старый ключ догорает TTL; GET идёт в g{new} и пересчитывает с avg_rating=5.
+    resp = authed_client.get(URL)
+    assert resp.data[0]["score"] == 15030  # 1*10000 + 5*1000 + 30
