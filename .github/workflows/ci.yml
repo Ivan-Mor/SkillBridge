@@ -103,3 +103,36 @@ jobs:
             -e ALLOWED_HOSTS=localhost \
             skillbridge-web:ci \
             python manage.py check
+
+      - name: Smoke-test image CMD is Daphne ASGI
+        run: |
+          cmd="$(docker inspect --format '{{join .Config.Cmd " "}}' skillbridge-web:ci)"
+          echo "CMD: $cmd"
+          echo "$cmd" | grep -q daphne
+          echo "$cmd" | grep -q asgi
+
+      - name: Smoke-test HTTP /health/ via default CMD
+        run: |
+          docker run -d --name skillbridge-smoke \
+            -e DJANGO_SETTINGS_MODULE=config.settings \
+            -e SECRET_KEY=ci-smoke \
+            -e DEBUG=False \
+            -e ALLOWED_HOSTS=localhost,127.0.0.1 \
+            -p 8000:8000 \
+            skillbridge-web:ci
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              docker logs skillbridge-smoke || true
+            fi
+            docker rm -f skillbridge-smoke || true
+          }
+          trap cleanup EXIT
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health/ | grep -q ok; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "health endpoint did not become ready"
+          exit 1
