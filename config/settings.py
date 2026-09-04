@@ -222,17 +222,15 @@ CELERY_RESULT_SERIALIZER = "json"
 # Eager-режим: таски выполняются синхронно в том же процессе (для тестов).
 CELERY_TASK_ALWAYS_EAGER = env.bool("CELERY_TASK_ALWAYS_EAGER", default=False)
 
-env = environ.Env()
-
-# Если REDIS_URL не задан, отдаст None или fallback
-REDIS_URL = env.str("REDIS_URL", default=None)
-
-if REDIS_URL:
+# Channel layer — Redis DB 3 (кэш 0, Celery 1/2). Без REDIS_HOST — InMemory
+# (pytest без Redis). Не использовать URL без номера БД: DB 0 занята кэшем
+# (в т.ч. jwt:blacklist:*).
+if "REDIS_HOST" in env:
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
             "CONFIG": {
-                "hosts": [REDIS_URL],
+                "hosts": [f"{_REDIS_URL}/3"],
             },
         }
     }
