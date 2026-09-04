@@ -2,6 +2,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
+from session_logs.models import ChatMessage, SessionLog
 from skills.models import Skill
 
 User = get_user_model()
@@ -197,3 +198,64 @@ def test_teach_decrements_debt(mentor_client, authed_student, mentor, student, s
 @pytest.mark.django_db
 def test_unauthenticated_401(api_client):
     assert api_client.get(URL).status_code == 401
+
+
+def _accepted_sid(mentor_client, authed_student, student, skill):
+    resp = _offer(mentor_client, student, skill)
+    assert resp.status_code == 201
+    sid = resp.data["id"]
+    assert authed_student.post(f"{URL}{sid}/accept/").status_code == 200
+    return sid
+
+
+@pytest.mark.django_db
+def test_messages_list_own(mentor_client, authed_student, mentor, student, skill):
+    sid = _accepted_sid(mentor_client, authed_student, student, skill)
+    session = SessionLog.objects.get(pk=sid)
+    msg = ChatMessage.objects.create(session=session, from_user=mentor, body="hello")
+
+    listed = mentor_client.get(f"{URL}{sid}/messages/")
+    assert listed.status_code == 200
+    assert listed.data["count"] == 1
+    row = listed.data["results"][0]
+    assert row["id"] == msg.pk
+    assert row["from_user"] == mentor.pk
+    assert row["body"] == "hello"
+    assert "created_at" in row
+
+
+@pytest.mark.django_db
+def test_messages_stranger_404(
+    mentor_client, authed_student, mentor, student, stranger, skill
+):
+    sid = _accepted_sid(mentor_client, authed_student, student, skill)
+    session = SessionLog.objects.get(pk=sid)
+    ChatMessage.objects.create(session=session, from_user=mentor, body="secret")
+
+    other = APIClient()
+    other.force_authenticate(user=stranger)
+    assert other.get(f"{URL}{sid}/messages/").status_code == 404
+    own = other.get(URL)
+    assert own.status_code == 200
+    assert own.data["count"] == 0
+
+
+@pytest.mark.django_db
+def test_messages_page_one_is_newest(
+    mentor_client, authed_student, mentor, student, skill
+):
+    sid = _accepted_sid(mentor_client, authed_student, student, skill)
+    session = SessionLog.objects.get(pk=sid)
+    messages = [
+        ChatMessage.objects.create(session=session, from_user=mentor, body=f"m{i}")
+        for i in range(21)
+    ]
+
+    listed = mentor_client.get(f"{URL}{sid}/messages/")
+    assert listed.status_code == 200
+    assert listed.data["count"] == 21
+    results = listed.data["results"]
+    assert len(results) == 20
+    assert results[0]["id"] == messages[-1].pk
+    assert results[0]["body"] == "m20"
+    assert messages[0].pk not in {row["id"] for row in results}

@@ -63,3 +63,35 @@ class SessionLog(models.Model):
 
     def __str__(self):
         return f"{self.mentor.email} → {self.student.email} [{self.status}]"
+
+
+class ChatMessage(models.Model):
+    """Сообщение чата сессии. Пишется только через WebSocket."""
+
+    BODY_MAX_LENGTH = 2000
+
+    session = models.ForeignKey(
+        SessionLog,
+        on_delete=models.CASCADE,
+        related_name="messages",
+        verbose_name="Сессия",
+    )
+    from_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="chat_messages",
+        verbose_name="Автор",
+    )
+    body = models.CharField(max_length=BODY_MAX_LENGTH, verbose_name="Текст")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="Создано")
+
+    class Meta:
+        verbose_name = "Сообщение чата"
+        verbose_name_plural = "Сообщения чата"
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["session", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"{self.from_user_id} @ {self.session_id}: {self.body[:40]}"

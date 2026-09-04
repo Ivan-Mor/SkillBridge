@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from .models import SessionLog
+from .models import ChatMessage, SessionLog
 
 User = get_user_model()
 
@@ -92,3 +92,12 @@ class SessionLogSerializer(serializers.ModelSerializer):
             skill=validated_data["skill"],
             offered_by=user,
         )
+
+
+class ChatMessageSerializer(serializers.ModelSerializer):
+    """История чата сессии. Только чтение — запись идёт через WS."""
+
+    class Meta:
+        model = ChatMessage
+        fields = ("id", "from_user", "body", "created_at")
+        read_only_fields = fields
