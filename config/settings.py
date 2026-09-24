@@ -181,7 +181,7 @@ SOCIALACCOUNT_PROVIDERS = {
 # Password reset: срок жизни одноразовой ссылки (в секундах).
 PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 
-CORS_ALLOW_ALL_ORIGINS = True # Поменять на явный вайтлист с регулярками
+CORS_ALLOW_ALL_ORIGINS = True  # Поменять на явный вайтлист с регулярками
 
 
 ROOT_URLCONF = "config.urls"
