@@ -21,10 +21,6 @@ score = mutual * MUTUAL_WEIGHT + avg_rating * AVG_RATING_WEIGHT
     activity_bonus = +10 если B был онлайн за последние ACTIVITY_HOURS
 
 Кандидаты с score < MIN_MATCH_SCORE отсекаются.
-
-Функции разделены для тестируемости (см. code review):
-  get_user_skill_sets / find_teachers / find_students / calculate_match_score /
-  build_match / get_matches_for_user (оркестрация).
 """
 
 from collections import defaultdict

@@ -1,6 +1,9 @@
+import os
+
 from channels.layers import get_channel_layer
 from channels.routing import ProtocolTypeRouter, URLRouter
 from config.asgi import application
+from django.conf import settings
 
 from signaling.consumers import SessionConsumer
 from signaling.middleware import JwtAuthMiddleware
@@ -25,3 +28,9 @@ def test_websocket_session_route_registered():
 
 def test_channel_layer_is_configured():
     assert get_channel_layer() is not None
+    config = settings.CHANNEL_LAYERS["default"]
+    if "REDIS_HOST" in os.environ:
+        assert config["BACKEND"] == "channels_redis.core.RedisChannelLayer"
+        assert str(config["CONFIG"]["hosts"][0]).endswith("/3")
+    else:
+        assert config["BACKEND"] == "channels.layers.InMemoryChannelLayer"
