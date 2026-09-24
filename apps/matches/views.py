@@ -32,7 +32,6 @@ class MatchListView(APIView):
                 matches = get_matches_for_user(user)
                 cache.set(cache_key, matches, timeout=CACHE_TIMEOUT)
             except Exception:
-                # DRF и так отдаст 500, но логируем явно для observability.
                 logger.exception("Failed to get matches for user %s", user.pk)
                 return Response({"detail": "Internal server error"}, status=500)
 

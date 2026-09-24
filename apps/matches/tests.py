@@ -267,7 +267,7 @@ def test_cache_invalidated_on_review(authed_client, user, skill_python):
     b = _make_user("b@x.com")
     _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
     _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
-
+    
     resp = authed_client.get(URL)
     assert resp.status_code == 200
     assert resp.data[0]["score"] == 10030  # рейтинга ещё нет
