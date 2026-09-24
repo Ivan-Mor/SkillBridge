@@ -8,12 +8,11 @@ BLACKLIST_PREFIX = "jwt:blacklist"
 
 class BlacklistService:
     """
-    Управляет blacklist'ом JWT в Redis.
+    Blacklist JWT в Redis.
 
-    JWT самодостаточен (подписан SECRET_KEY, валиден до exp) — отозвать его
-    нельзя. Поэтому при logout кладём jti токена в Redis с TTL = оставшаяся
-    жизнь токена. Кастомный authentication backend при каждом запросе
-    проверяет jti access-токена по этому blacklist'у → мгновенный logout.
+    JWT самодостаточен (подписан, валиден до exp) и отозвать его нельзя,
+    поэтому при logout кладём jti в Redis с TTL = остаток жизни токена.
+    JWTAuthentication проверяет jti каждого запроса по этому списку.
     """
 
     @staticmethod
@@ -23,17 +22,13 @@ class BlacklistService:
     @staticmethod
     def add(token: str) -> None:
         """
-        Добавить токен (access или refresh) в blacklist.
-
-        Принимает любой валидный токен simplejwt — неважно, access это или
-        refresh: важен только jti и оставшийся срок жизни.
+        Добавить access или refresh в blacklist (TTL = остаток жизни токена).
 
         Raises:
             TokenError: токен невалиден, подделан или протух.
         """
-        # UntypedToken валидирует подпись и клэймы (exp, jti), но НЕ проверяет
-        # token_type — принимает и access, и refresh. Базовый Token не годится:
-        # у него token_type=None и __init__ бросает TokenError.
+        # UntypedToken валидирует подпись и клэймы (exp, jti), но не token_type —
+        # принимает и access, и refresh (базовый Token бросил бы TokenError).
         decoded = UntypedToken(token)
         jti = decoded["jti"]
         ttl = decoded["exp"] - int(time.time())

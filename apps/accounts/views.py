@@ -22,12 +22,9 @@ from profiles.serializers import UserProfileSerializer, UserSkillSerializer
 
 class LogoutView(APIView):
     """
-    Выход: кладёт access и (если передан) refresh токены в blacklist.
-
-    Access берётся из заголовка Authorization — он уже провалидирован нашим
-    JWTAuthentication и доступен как request.auth. Refresh передаёт клиент в
-    теле запроса ({"refresh": "<token>"}) — опционально, добавляется
-    best-effort: протухший/невалидный refresh не мешает logout.
+    Выход: access (из request.auth) и опциональный refresh из тела
+    ({"refresh": "<token>"}) кладутся в Redis-blacklist.
+    Refresh — best-effort: протухший/невалидный не мешает logout.
     """
 
     permission_classes = [IsAuthenticated]
@@ -91,10 +88,8 @@ class PasswordChangeView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
-        # Отзываем текущий access token.
         BlacklistService.add(str(request.auth))
 
-        # Refresh передаётся клиентом опционально.
         refresh = request.data.get("refresh")
         if refresh:
             try:
@@ -125,9 +120,8 @@ class LoginView(TokenObtainPairView):
 class RegisterView(APIView):
     """Регистрация: создаёт неактивный аккаунт (is_active=False)."""
 
-    # Публичный эндпоинт: НЕ запускаем JWTAuthentication. Иначе невалидный/
-    # протухший Authorization из чужой сессии режет запрос как 401 ещё до
-    # проверки AllowAny. Смотри правило из Task 0 (healthcheck) — то же самое.
+    # authentication_classes=[]: иначе невалидный/протухший Authorization
+    # из чужой сессии даёт 401 до проверки AllowAny (то же на healthcheck).
     authentication_classes: list = []
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]

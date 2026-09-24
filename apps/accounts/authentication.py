@@ -9,11 +9,8 @@ from accounts.services import BlacklistService
 
 class JWTAuthentication(SimpleJWTAuthentication):
     """
-    JWTAuthentication с проверкой blacklist'а в Redis.
-
-    Наследует стандартную логику simplejwt (парсинг заголовка, валидация
-    подписи и exp, резолв пользователя) и добавляет проверку: если jti
-    access-токена найден в blacklist'е — запрос отклоняется (401).
+    SimpleJWT-аутентификация + проверка jti по Redis-blacklist:
+    отозванный (logout, смена пароля) access-токен даёт 401.
     """
 
     def get_validated_token(self, raw_token):
