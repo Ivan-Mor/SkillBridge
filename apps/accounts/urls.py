@@ -6,6 +6,8 @@ from rest_framework_simplejwt.views import (
 from accounts.views import (
     ActivateView,
     BlacklistTokenRefreshView,
+    GitHubLoginView,
+    GoogleLoginView,
     LoginView,
     LogoutView,
     MeView,
@@ -18,6 +20,8 @@ from accounts.views import (
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="register"),
     path("activate/", ActivateView.as_view(), name="activate"),
+    path("google/", GoogleLoginView.as_view(), name="google_login"),
+    path("github/", GitHubLoginView.as_view(), name="github_login"),
     path(
         "password/reset/",
         PasswordResetRequestView.as_view(),

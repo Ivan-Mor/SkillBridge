@@ -1,3 +1,8 @@
+from allauth.socialaccount.providers.github.views import GitHubOAuth2Adapter
+from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
+from allauth.socialaccount.providers.oauth2.client import OAuth2Client
+from dj_rest_auth.registration.views import SocialLoginView
+from django.conf import settings
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -192,3 +197,26 @@ class PasswordResetConfirmView(APIView):
             {"detail": "Пароль изменён. Можно войти с новым паролем."},
             status=status.HTTP_200_OK,
         )
+
+
+class GoogleLoginView(SocialLoginView):
+    """POST {code} — обмен кода Google на наши SimpleJWT."""
+
+    adapter_class = GoogleOAuth2Adapter
+    client_class = OAuth2Client
+    callback_url = f"{settings.FRONTEND_URL}/auth/google/callback"
+    # Публичный эндпоинт, см. RegisterView; throttle как у парольного логина.
+    authentication_classes: list = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+
+class GitHubLoginView(SocialLoginView):
+    """POST {code} — обмен кода GitHub на наши SimpleJWT."""
+
+    adapter_class = GitHubOAuth2Adapter
+    client_class = OAuth2Client
+    callback_url = f"{settings.FRONTEND_URL}/auth/github/callback"
+    authentication_classes: list = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"

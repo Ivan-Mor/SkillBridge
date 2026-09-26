@@ -143,6 +143,9 @@ REST_AUTH = {
 # django-allauth. Парольные флоу свои (1.3/1.4), настройки важны только
 # для соц-пути: логин по email, username в модели нет.
 ACCOUNT_LOGIN_METHODS = {"email"}
+# Поле username в модели User нет — allauth должен знать это явно
+# (иначе его system check падает с FieldDoesNotExist).
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
 # Формы регистрации allauth не используем (регистрация — наш RegisterSerializer);
 # соц-юзерам ставим unusable password.
 ACCOUNT_SIGNUP_FIELDS = ["email*"]
@@ -157,6 +160,14 @@ SOCIALACCOUNT_EMAIL_REQUIRED = True
 # Токены провайдера в БД не храним — нужны только на время логина.
 SOCIALACCOUNT_STORE_TOKENS = False
 SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
+
+# Линковка соц-аккаунта к существующему юзеру по verified email:
+# allauth матчит только e.verified из данных провайдера и подключает
+# SocialAccount к найденному юзеру (AUTO_CONNECT).
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
+# Политики линковки/активации/блокировки — accounts.adapters.SocialAccountAdapter.
+SOCIALACCOUNT_ADAPTER = "accounts.adapters.SocialAccountAdapter"
 
 # Креды из .env (записи SocialApp в БД не нужны). callback_url, прописанный
 # в консоли провайдера, должен совпадать с собранным во вьюхах из FRONTEND_URL.
