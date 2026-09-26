@@ -3,13 +3,18 @@ from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from dj_rest_auth.registration.views import SocialLoginView
 from django.conf import settings
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+    TokenVerifyView,
+)
 
 from accounts.models import User
 from accounts.serializers import (
@@ -111,9 +116,26 @@ class PasswordChangeView(APIView):
 
 
 class BlacklistTokenRefreshView(TokenRefreshView):
-    """TokenRefreshView с проверкой blacklist'а refresh через сериализатор."""
+    """
+    TokenRefreshView с проверкой blacklist'а refresh через сериализатор.
+
+    auth=[] для схемы: эндпоинт публичный — Authorization-заголовок не нужен,
+    иначе в Swagger у него появляется замок jwtAuth.
+    """
 
     serializer_class = BlacklistTokenRefreshSerializer
+
+    @extend_schema(auth=[])
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
+
+
+class VerifyTokenView(TokenVerifyView):
+    """Публичная проверка токена (см. auth=[] у BlacklistTokenRefreshView)."""
+
+    @extend_schema(auth=[])
+    def post(self, request, *args, **kwargs):
+        return super().post(request, *args, **kwargs)
 
 
 class LoginView(TokenObtainPairView):
