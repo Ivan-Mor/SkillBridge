@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.sites",
     "accounts",
     "common",
     "matches",
@@ -60,10 +61,27 @@ INSTALLED_APPS = [
     "django_filters",
     "corsheaders",
     "storages",
+    "allauth",
+    "allauth.account",
+    "allauth.socialaccount",
+    # Без этих приложений реестр провайдеров allauth пуст (не автодискаверятся).
+    "allauth.socialaccount.providers.google",
+    "allauth.socialaccount.providers.github",
+    "dj_rest_auth",
 ]
 
 # Кастомная модель пользователя. Менять нельзя после первой миграции.
 AUTH_USER_MODEL = "accounts.User"
+
+# django.contrib.sites обязателен для allauth: соц-провайдер привязывается к SITE_ID.
+SITE_ID = 1
+
+# ModelBackend — обычный логин по паролю (наш LoginView, админка).
+# AuthenticationBackend — allauth: аутентифицирует по SocialAccount (соц-логин).
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
@@ -75,6 +93,8 @@ MIDDLEWARE = [
     "apps.common.middleware.LastSeenMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Обязателен для allauth 65.x: без него manage.py check падает.
+    "allauth.account.middleware.AccountMiddleware",
 ]
 
 REST_FRAMEWORK = {
@@ -134,10 +154,66 @@ SIMPLE_JWT = {
     "USER_ID_CLAIM": "user_id",
 }
 
+# USE_JWT: соц-логин dj-rest-auth возвращает наши SimpleJWT, а не legacy
+# DRF-токены. Cookies не используем — токены только в теле JSON.
+REST_AUTH = {
+    "USE_JWT": True,
+    "JWT_AUTH_COOKIE": None,
+}
+
+# django-allauth. Парольные флоу свои (1.3/1.4), настройки важны только
+# для соц-пути: логин по email, username в модели нет.
+ACCOUNT_LOGIN_METHODS = {"email"}
+# Поле username в модели User нет — allauth должен знать это явно
+# (иначе его system check падает с FieldDoesNotExist).
+ACCOUNT_USER_MODEL_USERNAME_FIELD = None
+# Формы регистрации allauth не используем (регистрация — наш RegisterSerializer);
+# соц-юзерам ставим unusable password.
+ACCOUNT_SIGNUP_FIELDS = ["email*"]
+# Верификация allauth не нужна: у соц-юзеров email подтверждён провайдером,
+# у парольных — свой ActivateView (1.4).
+ACCOUNT_EMAIL_VERIFICATION = "none"
+
+# QUERY_EMAIL: GitHub не кладёт email в профиль — запрашивается /user/emails,
+# где видна отметка verified (важно для линковки аккаунтов).
+SOCIALACCOUNT_QUERY_EMAIL = True
+SOCIALACCOUNT_EMAIL_REQUIRED = True
+# Токены провайдера в БД не храним — нужны только на время логина.
+SOCIALACCOUNT_STORE_TOKENS = False
+SOCIALACCOUNT_EMAIL_VERIFICATION = "none"
+
+# Линковка соц-аккаунта к существующему юзеру по verified email:
+# allauth матчит только e.verified из данных провайдера и подключает
+# SocialAccount к найденному юзеру (AUTO_CONNECT).
+SOCIALACCOUNT_EMAIL_AUTHENTICATION = True
+SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
+# Политики линковки/активации/блокировки — accounts.adapters.SocialAccountAdapter.
+SOCIALACCOUNT_ADAPTER = "accounts.adapters.SocialAccountAdapter"
+
+# Креды из .env (записи SocialApp в БД не нужны). callback_url, прописанный
+# в консоли провайдера, должен совпадать с собранным во вьюхах из FRONTEND_URL.
+SOCIALACCOUNT_PROVIDERS = {
+    "google": {
+        "SCOPE": ["profile", "email"],
+        "AUTH_PARAMS": {"access_type": "online"},
+        "APP": {
+            "client_id": env.str("GOOGLE_OAUTH_CLIENT_ID", default=""),
+            "secret": env.str("GOOGLE_OAUTH_CLIENT_SECRET", default=""),
+        },
+    },
+    "github": {
+        "SCOPE": ["user:email"],
+        "APP": {
+            "client_id": env.str("GITHUB_OAUTH_CLIENT_ID", default=""),
+            "secret": env.str("GITHUB_OAUTH_CLIENT_SECRET", default=""),
+        },
+    },
+}
+
 # Password reset: срок жизни одноразовой ссылки (в секундах).
 PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = True  # Поменять на явный вайтлист с регулярками
 
 
 ROOT_URLCONF = "config.urls"

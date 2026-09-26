@@ -6,8 +6,12 @@ from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
-from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.serializers import (
+    TokenObtainPairSerializer,
+    TokenRefreshSerializer,
+)
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.services import BlacklistService
@@ -15,21 +19,29 @@ from accounts.services import BlacklistService
 User = get_user_model()
 
 
+class LoginSerializer(TokenObtainPairSerializer):
+    """Логин с отказом заблокированным юзерам (is_blocked → 403)."""
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        # authenticate() прошёл — пароль верный, поэтому сообщение о
+        # блокировке не раскрывает лишнего.
+        if self.user.is_blocked:
+            raise PermissionDenied({"detail": "Аккаунт заблокирован."})
+        return data
+
+
 class BlacklistTokenRefreshSerializer(TokenRefreshSerializer):
     """
     TokenRefreshSerializer с проверкой blacklist'а refresh-токена.
 
-    TokenRefreshView публичный (AllowAny) и валидирует refresh сам — в обход
-    DEFAULT_AUTHENTICATION_CLASSES. Поэтому наш JWTAuthentication с проверкой
-    blacklist туда не доходит: после logout refresh всё ещё мог выдавать новые
-    access. Этот сериализатор закрывает дыру: если jti refresh'а найден в
-    blacklist — выдача нового access блокируется (401 InvalidToken).
+    TokenRefreshView публичный (AllowAny) и валидирует refresh в обход
+    DEFAULT_AUTHENTICATION_CLASSES — после logout blacklist туда бы не дошёл.
+    Если jti refresh'а в blacklist — выдача нового access блокируется (401).
     """
 
     def validate(self, attrs):
-        # Проверяем blacklist ДО super(): иначе super() успеет сгенерировать
-        # новый access. Парсим refresh здесь ради jti — сигнатуру/ exp super()
-        # перепроверит ещё раз, это безопасно.
+        # Blacklist проверяем ДО super(): иначе новый access уже выдан.
         try:
             refresh = RefreshToken(attrs["refresh"])
         except TokenError as exc:
@@ -60,6 +72,10 @@ class BlacklistTokenRefreshSerializer(TokenRefreshSerializer):
                 }
             )
 
+        user = User.objects.filter(pk=refresh["user_id"]).first()
+        if user is not None and user.is_blocked:
+            raise PermissionDenied({"detail": "Аккаунт заблокирован."})
+
         return super().validate(attrs)
 
 
@@ -82,9 +98,8 @@ class RegisterSerializer(serializers.ModelSerializer):
         return value
 
     def validate_password(self, value):
-        # Сложность пароля через AUTH_PASSWORD_VALIDATORS из settings.
-        # validate_password(value, user=None): UserAttributeSimilarity без user
-        # пропускается, остальные валидаторы (MinimumLength/Common/Numeric) срабатывают.
+        # Сложность через AUTH_PASSWORD_VALIDATORS; без user similarity-валидатор
+        # пропускается, остальные (MinimumLength/Common/Numeric) срабатывают.
         try:
             validate_password(value)
         except DjangoValidationError as exc:
@@ -97,11 +112,11 @@ class RegisterSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        validated_data.pop("password2")  # поле только для валидации
+        validated_data.pop("password2")
         return User.objects.create_user(
             email=validated_data["email"],
             password=validated_data["password"],
-            is_active=False,  # активация по ссылке из письма (1.4.5/1.4.6)
+            is_active=False,  # активация по письму (1.4)
         )
 
 
@@ -112,7 +127,6 @@ class ActivateSerializer(serializers.Serializer):
     token = serializers.CharField()
 
     def validate(self, attrs):
-        # Декодим uid (base64) → pk → user. Любая ошибка → невалидный uid.
         try:
             uid_decoded = force_str(urlsafe_base64_decode(attrs["uid"]))
             user = User.objects.get(pk=uid_decoded)
@@ -156,16 +170,14 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
     new_password2 = serializers.CharField(write_only=True)
 
     def validate(self, attrs):
-        # Декодим uid → user.
         try:
             uid_decoded = force_str(urlsafe_base64_decode(attrs["uid"]))
             user = User.objects.get(pk=uid_decoded)
         except (TypeError, ValueError, OverflowError, User.DoesNotExist) as exc:
             raise serializers.ValidationError({"uid": "Невалидный uid."}) from exc
 
-        # check_token: False если токен протух/подделан ИЛИ пароль уже сменён
-        # (PasswordResetTokenGenerator привязан к password — одноразовость бесплатна,
-        # в отличие от ActivateSerializer, где нужно было явно проверять is_active).
+        # check_token одноразовый: привязан к password, после смены пароля
+        # старая ссылка инвалидируется сама.
         if not default_token_generator.check_token(user, attrs["token"]):
             raise serializers.ValidationError(
                 {"token": "Невалидный или истекший токен."}
@@ -174,8 +186,6 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
         if attrs["new_password"] != attrs["new_password2"]:
             raise serializers.ValidationError({"new_password2": "Пароли не совпадают."})
 
-        # Сложность пароля через AUTH_PASSWORD_VALIDATORS. Здесь передаём user:
-        # UserAttributeSimilarityValidator сработает (пароль ≠ email).
         try:
             validate_password(attrs["new_password"], user=user)
         except DjangoValidationError as exc:

@@ -20,22 +20,19 @@ def ping() -> str:
 @shared_task
 def send_activation_email(user_id) -> None:
     """
-    Отправить письмо со ссылкой активации аккаунта.
+    Письмо со ссылкой активации:
+    <FRONTEND_URL>/activate?uid=<base64(pk)>&token=<...> — фронт читает
+    query-параметры и шлёт POST /api/auth/activate/.
 
-    Токен — Django default_token_generator (PasswordResetTokenGenerator):
-    одноразовый, привязан к is_active/password/last_login user'a. После
-    активации (is_active=True) токен автоматически инвалидируется —
-    повторный клик по старой ссылке даст 400 в ActivateView.
-
-    Ссылка: <FRONTEND_URL>/activate?uid=<base64(pk)>&token=<...>. Фронт
-    читает query-параметры и шлёт POST /api/auth/activate/ (решение 1.4.2).
+    Токен — default_token_generator: одноразовый, привязан к is_active/password,
+    после активации старая ссылка инвалидируется сама.
     """
     try:
         user = User.objects.get(pk=user_id)
     except User.DoesNotExist:
         return  # пользователь удалён между enqueue и выполнением — выходим
 
-    # Если уже активен (повторная отправка / race) — письмо не нужно.
+    # Уже активен (повторная отправка / race) — письмо не нужно.
     if user.is_active:
         return
 
@@ -60,13 +57,11 @@ def send_activation_email(user_id) -> None:
 @shared_task
 def send_password_reset_email(user_id) -> None:
     """
-    Отправить письмо со ссылкой сброса пароля.
+    Письмо со ссылкой сброса пароля:
+    <FRONTEND_URL>/password-reset?uid=<base64(pk)>&token=<...>.
 
-    Токен — default_token_generator (PasswordResetTokenGenerator), одноразовый:
-    после set_password в confirm-view токен автоматически инвалидируется
-    (PasswordResetTokenGenerator привязан к password user'а).
-
-    Ссылка: <FRONTEND_URL>/password-reset?uid=<base64(pk)>&token=<...>.
+    Токен одноразовый: привязан к password, после set_password в confirm-view
+    старая ссылка инвалидируется сама.
     """
     try:
         user = User.objects.get(pk=user_id)
