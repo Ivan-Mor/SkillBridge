@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     "certificates",
     "channels",
     "rest_framework",
+    "drf_spectacular",
     "rest_framework.authtoken",
     "django_filters",
     "corsheaders",
@@ -100,6 +101,7 @@ REST_FRAMEWORK = {
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
     "DEFAULT_PAGINATION_CLASS": ("rest_framework.pagination.PageNumberPagination"),
     "PAGE_SIZE": 20,
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "accounts.authentication.JWTAuthentication",
     ],
@@ -116,6 +118,25 @@ REST_FRAMEWORK = {
         "login": env.str("LOGIN_THROTTLE_RATE", default="5/min"),
         "register": env.str("REGISTER_THROTTLE_RATE", default="5/hour"),
         "password_reset": env.str("PASSWORD_RESET_THROTTLE_RATE", default="5/hour"),
+    },
+}
+
+# OpenAPI-схема и Swagger UI (drf-spectacular).
+SPECTACULAR_SETTINGS = {
+    "TITLE": "SkillBridge API",
+    "VERSION": "0.1.0",
+    "DESCRIPTION": "API платформы обмена знаниями и навыками SkillBridge.",
+    "SERVE_INCLUDE_SCHEMA": False,
+    # JWT Bearer-схема авторизации в Swagger UI.
+    "SECURITY": [{"jwtAuth": []}],
+    "APPEND_COMPONENTS": {
+        "securitySchemes": {
+            "jwtAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+            }
+        }
     },
 }
 

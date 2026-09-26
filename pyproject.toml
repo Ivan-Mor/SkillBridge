@@ -22,6 +22,7 @@ dependencies = [
     "coverage>=7.15.0",
     "channels[daphne]>=4.3.2",
     "channels-redis>=4.3.0",
+    "drf-spectacular>=0.30.0",
     "django-allauth[socialaccount]>=65.19.4",
     "dj-rest-auth>=7.2.0",
 ]
