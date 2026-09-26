@@ -1,3 +1,8 @@
+from allauth.socialaccount.providers.github.views import GitHubOAuth2Adapter
+from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
+from allauth.socialaccount.providers.oauth2.client import OAuth2Client
+from dj_rest_auth.registration.views import SocialLoginView
+from django.conf import settings
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -10,6 +15,7 @@ from accounts.models import User
 from accounts.serializers import (
     ActivateSerializer,
     BlacklistTokenRefreshSerializer,
+    LoginSerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
@@ -22,12 +28,9 @@ from profiles.serializers import UserProfileSerializer, UserSkillSerializer
 
 class LogoutView(APIView):
     """
-    Выход: кладёт access и (если передан) refresh токены в blacklist.
-
-    Access берётся из заголовка Authorization — он уже провалидирован нашим
-    JWTAuthentication и доступен как request.auth. Refresh передаёт клиент в
-    теле запроса ({"refresh": "<token>"}) — опционально, добавляется
-    best-effort: протухший/невалидный refresh не мешает logout.
+    Выход: access (из request.auth) и опциональный refresh из тела
+    ({"refresh": "<token>"}) кладутся в Redis-blacklist.
+    Refresh — best-effort: протухший/невалидный не мешает logout.
     """
 
     permission_classes = [IsAuthenticated]
@@ -91,10 +94,8 @@ class PasswordChangeView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
-        # Отзываем текущий access token.
         BlacklistService.add(str(request.auth))
 
-        # Refresh передаётся клиентом опционально.
         refresh = request.data.get("refresh")
         if refresh:
             try:
@@ -116,8 +117,12 @@ class BlacklistTokenRefreshView(TokenRefreshView):
 
 
 class LoginView(TokenObtainPairView):
-    """Логин со scoped throttle против брутфорса (rate из LOGIN_THROTTLE_RATE)."""
+    """
+    Логин со scoped throttle против брутфорса (rate из LOGIN_THROTTLE_RATE)
+    и отказом заблокированным юзерам (403, см. LoginSerializer).
+    """
 
+    serializer_class = LoginSerializer
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 
@@ -125,9 +130,8 @@ class LoginView(TokenObtainPairView):
 class RegisterView(APIView):
     """Регистрация: создаёт неактивный аккаунт (is_active=False)."""
 
-    # Публичный эндпоинт: НЕ запускаем JWTAuthentication. Иначе невалидный/
-    # протухший Authorization из чужой сессии режет запрос как 401 ещё до
-    # проверки AllowAny. Смотри правило из Task 0 (healthcheck) — то же самое.
+    # authentication_classes=[]: иначе невалидный/протухший Authorization
+    # из чужой сессии даёт 401 до проверки AllowAny (то же на healthcheck).
     authentication_classes: list = []
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
@@ -198,3 +202,26 @@ class PasswordResetConfirmView(APIView):
             {"detail": "Пароль изменён. Можно войти с новым паролем."},
             status=status.HTTP_200_OK,
         )
+
+
+class GoogleLoginView(SocialLoginView):
+    """POST {code} — обмен кода Google на наши SimpleJWT."""
+
+    adapter_class = GoogleOAuth2Adapter
+    client_class = OAuth2Client
+    callback_url = f"{settings.FRONTEND_URL}/auth/google/callback"
+    # Публичный эндпоинт, см. RegisterView; throttle как у парольного логина.
+    authentication_classes: list = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+
+class GitHubLoginView(SocialLoginView):
+    """POST {code} — обмен кода GitHub на наши SimpleJWT."""
+
+    adapter_class = GitHubOAuth2Adapter
+    client_class = OAuth2Client
+    callback_url = f"{settings.FRONTEND_URL}/auth/github/callback"
+    authentication_classes: list = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"

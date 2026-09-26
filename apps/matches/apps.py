@@ -6,6 +6,5 @@ class MatchesConfig(AppConfig):
     name = "matches"
 
     def ready(self):
-        # Импорт signals подключает @receiver'ы при старте Django (надёжно
-        # для request-flow, tests, management commands).
+        # Импорт signals подключает @receiver'ы при старте Django.
         from . import signals  # noqa: F401
