@@ -15,6 +15,7 @@ from accounts.models import User
 from accounts.serializers import (
     ActivateSerializer,
     BlacklistTokenRefreshSerializer,
+    LoginSerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
@@ -116,8 +117,12 @@ class BlacklistTokenRefreshView(TokenRefreshView):
 
 
 class LoginView(TokenObtainPairView):
-    """Логин со scoped throttle против брутфорса (rate из LOGIN_THROTTLE_RATE)."""
+    """
+    Логин со scoped throttle против брутфорса (rate из LOGIN_THROTTLE_RATE)
+    и отказом заблокированным юзерам (403, см. LoginSerializer).
+    """
 
+    serializer_class = LoginSerializer
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
 

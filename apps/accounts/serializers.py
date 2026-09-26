@@ -6,13 +6,29 @@ from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
-from rest_framework_simplejwt.serializers import TokenRefreshSerializer
+from rest_framework_simplejwt.serializers import (
+    TokenObtainPairSerializer,
+    TokenRefreshSerializer,
+)
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.services import BlacklistService
 
 User = get_user_model()
+
+
+class LoginSerializer(TokenObtainPairSerializer):
+    """Логин с отказом заблокированным юзерам (is_blocked → 403)."""
+
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        # authenticate() прошёл — пароль верный, поэтому сообщение о
+        # блокировке не раскрывает лишнего.
+        if self.user.is_blocked:
+            raise PermissionDenied({"detail": "Аккаунт заблокирован."})
+        return data
 
 
 class BlacklistTokenRefreshSerializer(TokenRefreshSerializer):
@@ -55,6 +71,10 @@ class BlacklistTokenRefreshSerializer(TokenRefreshSerializer):
                     ],
                 }
             )
+
+        user = User.objects.filter(pk=refresh["user_id"]).first()
+        if user is not None and user.is_blocked:
+            raise PermissionDenied({"detail": "Аккаунт заблокирован."})
 
         return super().validate(attrs)
 
