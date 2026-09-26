@@ -14,10 +14,30 @@ REQUIRED_PATHS = [
     "/api/skills/",
 ]
 
+# Публичные: Authorization-заголовок не нужен → jwtAuth в security быть не должно.
+PUBLIC_OPS = {
+    "/api/auth/register/": "post",
+    "/api/auth/activate/": "post",
+    "/api/auth/password/reset/confirm/": "post",
+    "/api/auth/refresh/": "post",
+    "/api/auth/verify/": "post",
+}
+
+# Защищённые: jwtAuth обязателен.
+PROTECTED_OPS = {
+    "/api/auth/me/": "get",
+    "/api/auth/logout/": "post",
+    "/api/certificates/{id}/": "delete",
+}
+
 
 @pytest.fixture
 def api_client():
     return APIClient()
+
+
+def _security(resp, path, method):
+    return resp.data["paths"][path][method].get("security", [])
 
 
 @pytest.mark.django_db
@@ -35,6 +55,26 @@ def test_openapi_schema_contains_core_endpoints(api_client):
     documented = resp.data["paths"].keys()
     missing = [p for p in REQUIRED_PATHS if p not in documented]
     assert not missing, f"нет в схеме: {missing}"
+
+
+@pytest.mark.django_db
+def test_public_endpoints_have_no_jwt_requirement(api_client):
+    """Глобальный SECURITY в SPECTACULAR_SETTINGS проставлял jwtAuth и
+    публичным эндпоинтам — регрессию ловим здесь."""
+    resp = api_client.get(URL_SCHEMA)
+    for path, method in PUBLIC_OPS.items():
+        assert not any(
+            "jwtAuth" in s for s in _security(resp, path, method)
+        ), f"{method.upper()} {path}: публичный, но в схеме требует jwtAuth"
+
+
+@pytest.mark.django_db
+def test_protected_endpoints_require_jwt(api_client):
+    resp = api_client.get(URL_SCHEMA)
+    for path, method in PROTECTED_OPS.items():
+        assert any(
+            "jwtAuth" in s for s in _security(resp, path, method)
+        ), f"{method.upper()} {path}: защищённый, но в схеме без jwtAuth"
 
 
 @pytest.mark.django_db

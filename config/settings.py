@@ -122,22 +122,14 @@ REST_FRAMEWORK = {
 }
 
 # OpenAPI-схема и Swagger UI (drf-spectacular).
+# SECURITY глобально НЕ задаём: требование jwtAuth добавляется автоматически
+# только к вьюхам с JWTAuthentication; глобальный список проставил бы
+# замок и публичным эндпоинтам (register и т.п.).
 SPECTACULAR_SETTINGS = {
     "TITLE": "SkillBridge API",
     "VERSION": "0.1.0",
     "DESCRIPTION": "API платформы обмена знаниями и навыками SkillBridge.",
     "SERVE_INCLUDE_SCHEMA": False,
-    # JWT Bearer-схема авторизации в Swagger UI.
-    "SECURITY": [{"jwtAuth": []}],
-    "APPEND_COMPONENTS": {
-        "securitySchemes": {
-            "jwtAuth": {
-                "type": "http",
-                "scheme": "bearer",
-                "bearerFormat": "JWT",
-            }
-        }
-    },
 }
 
 SIMPLE_JWT = {
