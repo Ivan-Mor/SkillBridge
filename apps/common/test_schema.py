@@ -63,18 +63,18 @@ def test_public_endpoints_have_no_jwt_requirement(api_client):
     публичным эндпоинтам — регрессию ловим здесь."""
     resp = api_client.get(URL_SCHEMA)
     for path, method in PUBLIC_OPS.items():
-        assert not any(
-            "jwtAuth" in s for s in _security(resp, path, method)
-        ), f"{method.upper()} {path}: публичный, но в схеме требует jwtAuth"
+        assert not any("jwtAuth" in s for s in _security(resp, path, method)), (
+            f"{method.upper()} {path}: публичный, но в схеме требует jwtAuth"
+        )
 
 
 @pytest.mark.django_db
 def test_protected_endpoints_require_jwt(api_client):
     resp = api_client.get(URL_SCHEMA)
     for path, method in PROTECTED_OPS.items():
-        assert any(
-            "jwtAuth" in s for s in _security(resp, path, method)
-        ), f"{method.upper()} {path}: защищённый, но в схеме без jwtAuth"
+        assert any("jwtAuth" in s for s in _security(resp, path, method)), (
+            f"{method.upper()} {path}: защищённый, но в схеме без jwtAuth"
+        )
 
 
 @pytest.mark.django_db
