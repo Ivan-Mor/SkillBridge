@@ -54,6 +54,60 @@ class UserProfile(models.Model):
         return f"Профиль: {self.user.email}"
 
 
+class FriendRequest(models.Model):
+    """Заявка пользователя на добавление в друзья."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Ожидает"
+        ACCEPTED = "ACCEPTED", "Принята"
+        DECLINED = "DECLINED", "Отклонена"
+
+    from_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="sent_friend_requests",
+        verbose_name="Отправитель",
+    )
+    to_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_friend_requests",
+        verbose_name="Получатель",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+        verbose_name="Статус",
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        verbose_name="Создана",
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True,
+        verbose_name="Изменена",
+    )
+
+    class Meta:
+        verbose_name = "Заявка в друзья"
+        verbose_name_plural = "Заявки в друзья"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["from_user", "to_user"],
+                condition=models.Q(status="PENDING"),
+                name="uniq_pending_friend_request_direction",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(from_user=models.F("to_user")),
+                name="friend_request_no_self",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.from_user.email} → {self.to_user.email} ({self.status})"
+
+
 class UserSkill(models.Model):
     """Навык пользователя: что преподаёт (TEACH) или учит (LEARN)."""
 

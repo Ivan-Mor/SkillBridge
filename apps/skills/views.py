@@ -50,6 +50,8 @@ class SkillRequestViewSet(
     serializer_class = SkillRequestSerializer
     permission_classes = [IsAuthenticated]
     http_method_names = ["get", "post", "head", "options"]
+
+    filter_backends = [DjangoFilterBackend]
     filterset_fields = ["status"]
 
     def get_queryset(self):

@@ -1,6 +1,9 @@
+from datetime import timedelta
+
+from django.utils import timezone
 from rest_framework import serializers
 
-from .models import UserProfile, UserSkill
+from .models import FriendRequest, UserProfile, UserSkill
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -33,6 +36,86 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if obj.avatar:
             return obj.avatar.url
         return None
+
+
+class FriendSerializer(serializers.ModelSerializer):
+    email = serializers.EmailField(
+        source="user.email",
+        read_only=True,
+    )
+    avatar_url = serializers.SerializerMethodField()
+    is_online = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserProfile
+        fields = (
+            "id",
+            "email",
+            "avatar_url",
+            "avg_rating",
+            "is_online",
+        )
+        read_only_fields = fields
+
+    def get_avatar_url(self, obj):
+        if not obj.avatar:
+            return None
+
+        return obj.avatar.url
+
+    def get_is_online(self, obj):
+        if obj.user.last_seen is None:
+            return False
+
+        return timezone.now() - obj.user.last_seen <= timedelta(minutes=5)
+
+
+class FriendRequestSerializer(serializers.ModelSerializer):
+    from_user = serializers.PrimaryKeyRelatedField(read_only=True)
+
+    class Meta:
+        model = FriendRequest
+        fields = (
+            "id",
+            "from_user",
+            "to_user",
+            "status",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "from_user",
+            "status",
+            "created_at",
+            "updated_at",
+        )
+
+    def validate(self, attrs):
+        request = self.context["request"]
+        from_user = request.user
+        to_user = attrs["to_user"]
+
+        if from_user == to_user:
+            raise serializers.ValidationError(
+                {"to_user": "Нельзя отправить заявку самому себе."}
+            )
+
+        if to_user.is_blocked:
+            raise serializers.ValidationError(
+                {"to_user": "Нельзя отправить заявку заблокированному пользователю."}
+            )
+
+        if FriendRequest.objects.filter(
+            from_user=from_user,
+            to_user=to_user,
+            status=FriendRequest.Status.PENDING,
+        ).exists():
+            raise serializers.ValidationError(
+                {"to_user": "Заявка этому пользователю уже отправлена."}
+            )
+
+        return attrs
 
 
 class UserSkillSerializer(serializers.ModelSerializer):
