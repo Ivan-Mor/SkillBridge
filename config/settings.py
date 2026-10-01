@@ -99,6 +99,10 @@ REST_FRAMEWORK = {
     },
 }
 
+CAPTCHA_ENABLED = env.bool("CAPTCHA_ENABLED", default=False)
+CAPTCHA_SITE_KEY = env.str("CAPTCHA_SITE_KEY", default="")
+CAPTCHA_SECRET_KEY = env.str("CAPTCHA_SECRET_KEY", default="")
+
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(
         minutes=env.int("ACCESS_TOKEN_LIFETIME_MIN", default=15)

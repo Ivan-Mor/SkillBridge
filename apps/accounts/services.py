@@ -1,5 +1,8 @@
+import json
 import time
+from urllib import error, request
 
+from django.conf import settings
 from django.core.cache import cache
 from rest_framework_simplejwt.tokens import UntypedToken
 
@@ -47,3 +50,45 @@ class BlacklistService:
     def contains(jti: str) -> bool:
         """В blacklist ли jti."""
         return cache.get(BlacklistService._key(jti)) is not None
+
+
+class CaptchaService:
+    """Проверяет токен Yandex SmartCaptcha через серверный API."""
+
+    VERIFY_URL = "https://smartcaptcha.cloud.yandex.ru/validate"
+
+    @staticmethod
+    def verify(token: str) -> bool:
+        """
+        Проверяет CAPTCHA-токен на стороне Yandex.
+
+        Возвращает True только если Yandex подтвердил токен.
+        Ошибка сети/API считается неуспешной проверкой.
+        """
+        if not settings.CAPTCHA_ENABLED:
+            return True
+
+        if not settings.CAPTCHA_SECRET_KEY:
+            return False
+
+        payload = json.dumps(
+            {
+                "secret": settings.CAPTCHA_SECRET_KEY,
+                "token": token,
+            }
+        ).encode("utf-8")
+
+        req = request.Request(
+            CaptchaService.VERIFY_URL,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+
+        try:
+            with request.urlopen(req, timeout=5) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError):
+            return False
+
+        return bool(data.get("status") == "ok")
