@@ -192,6 +192,7 @@ CI упадёт, если `ruff check` или `pytest` не пройдут — P
 В коде — только через `django-environ`:
 ```python
 import environ
+
 env = environ.Env()
 environ.Env.read_env()
 SECRET_KEY = env.str("SECRET_KEY")

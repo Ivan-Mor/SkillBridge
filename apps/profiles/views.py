@@ -21,7 +21,6 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         return UserProfile.objects.select_related("user").all()
 
     def perform_create(self, serializer):
-        # Профиль привязывается к текущему юзеру
         serializer.save(user=self.request.user)
 
 

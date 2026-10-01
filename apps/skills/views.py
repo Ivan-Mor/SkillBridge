@@ -24,8 +24,8 @@ class SkillViewSet(ReadOnlyModelViewSet):
 
     queryset = Skill.objects.all()
     serializer_class = SkillSerializer
-    # Публичный эндпоинт (справочник нужен при регистрации) — игнорируем
-    # Authorization и разрешаем всем. См. правило из Task 1.4.
+    # Публичный эндпоинт (справочник нужен при регистрации): игнорируем
+    # Authorization и разрешаем всем.
     authentication_classes: list = []
     permission_classes = [AllowAny]
     filter_backends = [DjangoFilterBackend, SearchFilter]

@@ -31,7 +31,6 @@ def accept_session(session, user):
 
 
 def end_session(session, user):
-    """Любой участник завершает звонок → ждём взаимного confirm."""
     _require_status(session, SessionLog.Status.ACCEPTED)
     if user.pk not in (session.mentor_id, session.student_id):
         raise ValidationError({"detail": "Вы не участник этой сессии."})
@@ -52,7 +51,6 @@ def cancel_session(session, user):
 
 @transaction.atomic
 def complete_session(session):
-    """COMPLETED + карма. Только если оба отзыва есть. Идемпотентно."""
     session = SessionLog.objects.select_for_update().get(pk=session.pk)
     if session.status == SessionLog.Status.COMPLETED:
         return session
