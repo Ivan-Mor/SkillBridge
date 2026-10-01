@@ -52,11 +52,14 @@ class SkillRequestViewSet(
     http_method_names = ["get", "post", "head", "options"]
 
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ["status"]
+    filterset_fields = ["status", "category"]
 
     def get_queryset(self):
         qs = SkillRequest.objects.select_related("user", "reviewed_by")
         user = self.request.user
+
+        if self.action == "moderation":
+            return qs.filter(status=SkillRequest.Status.PENDING)
 
         if self.action in ("retrieve", "approve", "reject") and user.role in (
             User.Role.MODERATOR,
@@ -67,12 +70,30 @@ class SkillRequestViewSet(
         return qs.filter(user=user)
 
     def get_permissions(self):
-        if self.action in ("approve", "reject"):
+        if self.action in ("approve", "reject", "moderation"):
             return [IsAuthenticated(), IsModerator()]
         return [IsAuthenticated()]
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="moderation",
+        permission_classes=[IsModerator],
+    )
+    def moderation(self, request):
+        queryset = self.get_queryset()
+        queryset = self.filter_queryset(queryset)
+
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
 
     @action(detail=True, methods=["post"])
     @transaction.atomic

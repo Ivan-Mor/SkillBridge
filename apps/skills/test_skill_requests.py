@@ -280,3 +280,138 @@ def test_moderator_reject_does_not_create_skill(api_client, user, moderator):
 def test_list_requires_authentication(api_client):
     resp = api_client.get(URL_LIST)
     assert resp.status_code == 401
+
+
+@pytest.mark.django_db
+def test_moderator_sees_pending_requests_from_different_users(
+    api_client,
+    user,
+    other_user,
+    moderator,
+):
+    SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category=Skill.Category.PROGRAMMING,
+    )
+    SkillRequest.objects.create(
+        user=other_user,
+        title="Rust",
+        category=Skill.Category.PROGRAMMING,
+    )
+    SkillRequest.objects.create(
+        user=user,
+        title="Python",
+        category=Skill.Category.PROGRAMMING,
+        status=SkillRequest.Status.REJECTED,
+    )
+
+    api_client.force_authenticate(user=moderator)
+
+    resp = api_client.get(reverse("skill-request-moderation"))
+
+    assert resp.status_code == 200
+    assert resp.data["count"] == 2
+
+    titles = {item["title"] for item in resp.data["results"]}
+    assert titles == {"Docker", "Rust"}
+
+    emails = {item["user_email"] for item in resp.data["results"]}
+    assert emails == {user.email, other_user.email}
+
+
+@pytest.mark.django_db
+def test_user_cannot_access_moderation_queue(authed_client):
+    resp = authed_client.get(reverse("skill-request-moderation"))
+
+    assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_moderator_can_approve_request_from_moderation_queue(
+    api_client,
+    user,
+    moderator,
+):
+    SkillRequest.objects.create(
+        user=user,
+        title="Rust",
+        category=Skill.Category.PROGRAMMING,
+    )
+
+    api_client.force_authenticate(user=moderator)
+
+    queue_resp = api_client.get(reverse("skill-request-moderation"))
+
+    assert queue_resp.status_code == 200
+    assert queue_resp.data["count"] == 1
+
+    request_id = queue_resp.data["results"][0]["id"]
+
+    approve_resp = api_client.post(
+        reverse("skill-request-approve", args=[request_id]),
+    )
+
+    assert approve_resp.status_code == 200
+    assert Skill.objects.filter(title="Rust").exists()
+
+
+@pytest.mark.django_db
+def test_approved_request_disappears_from_moderation_queue(
+    api_client,
+    user,
+    moderator,
+):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Rust",
+        category=Skill.Category.PROGRAMMING,
+    )
+
+    api_client.force_authenticate(user=moderator)
+
+    queue_url = reverse("skill-request-moderation")
+
+    resp = api_client.get(queue_url)
+    assert resp.data["count"] == 1
+
+    approve_resp = api_client.post(
+        reverse("skill-request-approve", args=[skill_request.pk]),
+    )
+    assert approve_resp.status_code == 200
+
+    resp = api_client.get(queue_url)
+
+    assert resp.status_code == 200
+    assert resp.data["count"] == 0
+    assert resp.data["results"] == []
+
+
+@pytest.mark.django_db
+def test_moderation_queue_filter_by_category(
+    api_client,
+    user,
+    other_user,
+    moderator,
+):
+    SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category=Skill.Category.PROGRAMMING,
+    )
+    SkillRequest.objects.create(
+        user=other_user,
+        title="English",
+        category=Skill.Category.LANGUAGES,
+    )
+
+    api_client.force_authenticate(user=moderator)
+
+    resp = api_client.get(
+        reverse("skill-request-moderation"),
+        {"category": Skill.Category.PROGRAMMING},
+    )
+
+    assert resp.status_code == 200
+    assert resp.data["count"] == 1
+    assert resp.data["results"][0]["title"] == "Docker"

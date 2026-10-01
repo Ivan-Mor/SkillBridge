@@ -19,12 +19,17 @@ class SkillRequestSerializer(serializers.ModelSerializer):
         slug_field="email",
         allow_null=True,
     )
+    user_email = serializers.EmailField(
+        source="user.email",
+        read_only=True,
+    )
 
     class Meta:
         model = SkillRequest
         fields = (
             "id",
             "user",
+            "user_email",
             "title",
             "category",
             "status",
@@ -36,6 +41,7 @@ class SkillRequestSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "id",
             "user",
+            "user_email",
             "status",
             "reviewed_by",
             "reviewed_at",
