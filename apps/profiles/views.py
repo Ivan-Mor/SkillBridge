@@ -1,5 +1,5 @@
 from django.db import models
-from rest_framework import status, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -40,11 +40,12 @@ class UserSkillViewSet(viewsets.ModelViewSet):
         serializer.save(user=self.request.user)
 
 
-class FriendViewSet(viewsets.GenericViewSet):
+class FriendViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """API друзей текущего пользователя."""
 
     serializer_class = FriendSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = None
     lookup_field = "user_id"
     lookup_url_kwarg = "user_id"
 
@@ -56,10 +57,6 @@ class FriendViewSet(viewsets.GenericViewSet):
             .select_related("user")
             .distinct()
         )
-
-    def list(self, request):
-        serializer = self.get_serializer(self.get_queryset(), many=True)
-        return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
         friend_profile = self.get_object()
