@@ -1,10 +1,10 @@
 from django.db import models
-from rest_framework import status, viewsets
+from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import FriendRequest, UserProfile, UserSkill
+from .models import FriendRequest, FriendRequestDirection, UserProfile, UserSkill
 from .serializers import (
     FriendRequestSerializer,
     FriendSerializer,
@@ -21,7 +21,6 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         return UserProfile.objects.select_related("user").all()
 
     def perform_create(self, serializer):
-        # Профиль привязывается к текущему юзеру
         serializer.save(user=self.request.user)
 
 
@@ -41,11 +40,12 @@ class UserSkillViewSet(viewsets.ModelViewSet):
         serializer.save(user=self.request.user)
 
 
-class FriendViewSet(viewsets.GenericViewSet):
+class FriendViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     """API друзей текущего пользователя."""
 
     serializer_class = FriendSerializer
     permission_classes = [IsAuthenticated]
+    pagination_class = None
     lookup_field = "user_id"
     lookup_url_kwarg = "user_id"
 
@@ -57,10 +57,6 @@ class FriendViewSet(viewsets.GenericViewSet):
             .select_related("user")
             .distinct()
         )
-
-    def list(self, request):
-        serializer = self.get_serializer(self.get_queryset(), many=True)
-        return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
         friend_profile = self.get_object()
@@ -90,13 +86,17 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
 
         queryset = self.get_queryset()
 
-        if direction == "incoming":
+        if direction == FriendRequestDirection.INCOMING:
             queryset = queryset.filter(to_user=request.user)
-        elif direction == "outgoing":
+        elif direction == FriendRequestDirection.OUTGOING:
             queryset = queryset.filter(from_user=request.user)
         elif direction is not None:
             return Response(
-                {"direction": "Допустимые значения: incoming, outgoing."},
+                {
+                    "direction": "Допустимые значения: "
+                    f"{FriendRequestDirection.INCOMING}, "
+                    f"{FriendRequestDirection.OUTGOING}."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
