@@ -153,17 +153,22 @@ class RegisterView(APIView):
     """Регистрация: создаёт неактивный аккаунт (is_active=False)."""
 
     # authentication_classes=[]: иначе невалидный/протухший Authorization
-    # из чужой сессии даёт 401 до проверки AllowAny (то же на healthcheck).
+    # из чужой сессии даёт 401 до проверки AllowAny.
     authentication_classes: list = []
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "register"
 
+    @extend_schema(request=RegisterSerializer)
     def post(self, request):
-        serializer = RegisterSerializer(data=request.data)
+        serializer = RegisterSerializer(
+            data=request.data,
+            context={"request": request},
+        )
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
         send_activation_email.delay(user.id)
+
         return Response(
             {
                 "detail": "Аккаунт создан. Проверьте почту для активации.",

@@ -85,7 +85,12 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     password = serializers.CharField(write_only=True, required=True)
     password2 = serializers.CharField(write_only=True, required=True)
-    captcha_token = serializers.CharField(write_only=True, required=False)
+    captcha_token = serializers.CharField(
+        write_only=True,
+        required=False,
+        max_length=2048,
+        trim_whitespace=False,
+    )
 
     class Meta:
         model = User
@@ -114,13 +119,15 @@ class RegisterSerializer(serializers.ModelSerializer):
 
         if settings.CAPTCHA_ENABLED:
             captcha_token = attrs.get("captcha_token")
-
             if not captcha_token:
                 raise serializers.ValidationError(
                     {"captcha_token": "CAPTCHA обязательна."}
                 )
 
-            if not CaptchaService.verify(captcha_token):
+            request = self.context.get("request")
+            ip = request.META.get("REMOTE_ADDR") if request else None
+
+            if not CaptchaService.verify(captcha_token, ip=ip):
                 raise serializers.ValidationError(
                     {"captcha_token": "Невалидная CAPTCHA."}
                 )

@@ -57,14 +57,30 @@ def test_register_creates_inactive_user_and_sends_email(api_client):
 
 
 @pytest.mark.django_db
-def test_register_duplicate_email_400(api_client):
-    User.objects.create_user(email=EMAIL, password=PASSWORD)
-    resp = api_client.post(
-        URL_REGISTER,
-        {"email": EMAIL, "password": PASSWORD, "password2": PASSWORD},
-        format="json",
+def test_register_duplicate_email_400(api_client, settings):
+    settings.CAPTCHA_ENABLED = True
+    email = "duplicate@example.com"
+
+    User.objects.create_user(
+        email=email,
+        password=PASSWORD,
     )
+
+    with patch("accounts.serializers.CaptchaService.verify") as verify:
+        resp = api_client.post(
+            URL_REGISTER,
+            {
+                "email": email,
+                "password": PASSWORD,
+                "password2": PASSWORD,
+                "captcha_token": "valid-token",
+            },
+            format="json",
+        )
+
     assert resp.status_code == 400
+    assert "email" in resp.data
+    verify.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -147,7 +163,7 @@ def test_register_captcha_invalid_token_400(api_client, settings):
 
     assert resp.status_code == 400
     assert "captcha_token" in resp.data
-    verify.assert_called_once_with("invalid-token")
+    verify.assert_called_once_with("invalid-token", ip="127.0.0.1")
 
 
 @pytest.mark.django_db
@@ -171,7 +187,7 @@ def test_register_captcha_valid_token_201(api_client, settings):
 
     assert resp.status_code == 201
     assert resp.data["email"] == "captcha-valid@example.com"
-    verify.assert_called_once_with("valid-token")
+    verify.assert_called_once_with("valid-token", ip="127.0.0.1")
 
 
 # --- Activate ---

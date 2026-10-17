@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -125,10 +126,16 @@ CAPTCHA_ENABLED = env.bool("CAPTCHA_ENABLED", default=False)
 CAPTCHA_SITE_KEY = env.str("CAPTCHA_SITE_KEY", default="")
 CAPTCHA_SECRET_KEY = env.str("CAPTCHA_SECRET_KEY", default="")
 
+if CAPTCHA_ENABLED and not CAPTCHA_SECRET_KEY:
+    raise ImproperlyConfigured(
+        "CAPTCHA_ENABLED=True требует непустой CAPTCHA_SECRET_KEY"
+    )
+
 # OpenAPI-схема и Swagger UI (drf-spectacular).
 # SECURITY глобально НЕ задаём: требование jwtAuth добавляется автоматически
 # только к вьюхам с JWTAuthentication; глобальный список проставил бы
 # замок и публичным эндпоинтам (register и т.п.).
+
 SPECTACULAR_SETTINGS = {
     "TITLE": "SkillBridge API",
     "VERSION": "0.1.0",

@@ -1,12 +1,16 @@
+import http.client
 import json
+import logging
 import time
-from urllib import error, request
+from urllib import request
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.core.cache import cache
 from rest_framework_simplejwt.tokens import UntypedToken
 
 BLACKLIST_PREFIX = "jwt:blacklist"
+logger = logging.getLogger(__name__)
 
 
 class BlacklistService:
@@ -51,39 +55,49 @@ class CaptchaService:
     """Проверяет токен Yandex SmartCaptcha через серверный API."""
 
     VERIFY_URL = "https://smartcaptcha.cloud.yandex.ru/validate"
+    TIMEOUT = 2
 
     @staticmethod
-    def verify(token: str) -> bool:
+    def verify(token: str, ip: str | None = None) -> bool:
         """
         Проверяет CAPTCHA-токен на стороне Yandex.
 
         Возвращает True только если Yandex подтвердил токен.
-        Ошибка сети/API считается неуспешной проверкой.
+        При ошибке сети/API возвращает False.
         """
         if not settings.CAPTCHA_ENABLED:
             return True
 
         if not settings.CAPTCHA_SECRET_KEY:
+            logger.error(
+                "SmartCaptcha verification is enabled, but the secret key is empty"
+            )
             return False
 
-        payload = json.dumps(
-            {
-                "secret": settings.CAPTCHA_SECRET_KEY,
-                "token": token,
-            }
-        ).encode("utf-8")
+        params = {
+            "secret": settings.CAPTCHA_SECRET_KEY,
+            "token": token,
+        }
+        if ip:
+            params["ip"] = ip
 
+        payload = urlencode(params).encode("utf-8")
         req = request.Request(
             CaptchaService.VERIFY_URL,
             data=payload,
-            headers={"Content-Type": "application/json"},
             method="POST",
         )
 
         try:
-            with request.urlopen(req, timeout=5) as response:
+            with request.urlopen(req, timeout=CaptchaService.TIMEOUT) as response:
                 data = json.loads(response.read().decode("utf-8"))
-        except (error.URLError, error.HTTPError, TimeoutError, json.JSONDecodeError):
+        except (
+            OSError,
+            http.client.HTTPException,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+        ):
+            logger.exception("SmartCaptcha verify failed")
             return False
 
-        return bool(data.get("status") == "ok")
+        return isinstance(data, dict) and data.get("status") == "ok"

@@ -1,3 +1,4 @@
+
 services:
   db:
     image: postgres:16-alpine
@@ -36,8 +37,8 @@ services:
     container_name: skillbridge-mailpit
     restart: unless-stopped
     ports:
-      - "1025:1025"  # SMTP
-      - "8025:8025"  # Web UI
+      - "1025:1025"
+      - "8025:8025"
 
   minio:
     image: minio/minio:RELEASE.2025-09-07T16-13-09Z
@@ -89,6 +90,9 @@ services:
       POSTGRES_PORT: 5432
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-False}
+      CAPTCHA_SITE_KEY: ${CAPTCHA_SITE_KEY:-}
+      CAPTCHA_SECRET_KEY: ${CAPTCHA_SECRET_KEY:-}
     volumes:
       - .:/app
     ports:
@@ -115,6 +119,9 @@ services:
       POSTGRES_PORT: 5432
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-False}
+      CAPTCHA_SITE_KEY: ${CAPTCHA_SITE_KEY:-}
+      CAPTCHA_SECRET_KEY: ${CAPTCHA_SECRET_KEY:-}
     volumes:
       - .:/app
     depends_on:
