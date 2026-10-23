@@ -33,7 +33,12 @@ def _eager_celery_locmem_email(settings):
     """Celery → синхронно, email → locmem (письма в mail.outbox)."""
     settings.CELERY_TASK_ALWAYS_EAGER = True
     settings.CELERY_TASK_ALWAYS_EAGER_PROPAGATES = True
-    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    # MAILERS вместо EMAIL_BACKEND (deprecated в Django 7.0).
+    settings.MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.locmem.EmailBackend",
+        },
+    }
 
 
 # --- Request ---
