@@ -3,6 +3,7 @@ from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.filters import SearchFilter
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -13,6 +14,14 @@ from certificates.permissions import IsModerator
 
 from .models import Skill, SkillRequest
 from .serializers import SkillRequestSerializer, SkillSerializer
+
+
+def _require_pending(skill_request):
+    """Модерация меняет статус только из PENDING — иначе 400."""
+    if skill_request.status != SkillRequest.Status.PENDING:
+        raise ValidationError(
+            {"status": f"Ожидался статус PENDING, сейчас {skill_request.status}."}
+        )
 
 
 class SkillViewSet(ReadOnlyModelViewSet):
@@ -44,7 +53,8 @@ class SkillRequestViewSet(
 
     list/create/retrieve — свои заявки. Модератор на retrieve/approve/reject
     видит все заявки (иначе нельзя одобрить чужой pk). Список даже у
-    модератора — только свои; очередь модерации — admin или retrieve по pk.
+    модератора — только свои; очередь PENDING-заявок — GET /moderation/
+    (модератор/админ).
     """
 
     serializer_class = SkillRequestSerializer
@@ -77,12 +87,7 @@ class SkillRequestViewSet(
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
-    @action(
-        detail=False,
-        methods=["get"],
-        url_path="moderation",
-        permission_classes=[IsModerator],
-    )
+    @action(detail=False, methods=["get"], url_path="moderation")
     def moderation(self, request):
         queryset = self.get_queryset()
         queryset = self.filter_queryset(queryset)
@@ -99,15 +104,23 @@ class SkillRequestViewSet(
     @transaction.atomic
     def approve(self, request, pk=None):
         skill_request = self.get_object()
-        if skill_request.status == SkillRequest.Status.APPROVED:
-            return Response(status=status.HTTP_200_OK)
 
-        skill = Skill.objects.filter(title__iexact=skill_request.title).first()
-        if skill is None:
-            Skill.objects.get_or_create(
-                title=skill_request.title,
-                defaults={"category": skill_request.category},
-            )
+        # Лочим заявку: параллельное решение второго модератора не пройдёт
+        # мимо проверки статуса.
+        skill_request = SkillRequest.objects.select_for_update().get(
+            pk=skill_request.pk
+        )
+        _require_pending(skill_request)
+
+        # get_or_create с iexact-поиском переиспользует существующий скилл
+        # (без учёта регистра) и integrity-safe под concurrent-вставкой.
+        Skill.objects.get_or_create(
+            title__iexact=skill_request.title,
+            defaults={
+                "title": skill_request.title,
+                "category": skill_request.category,
+            },
+        )
 
         skill_request.status = SkillRequest.Status.APPROVED
         skill_request.reviewed_by = request.user
@@ -116,10 +129,14 @@ class SkillRequestViewSet(
         return Response(status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def reject(self, request, pk=None):
         skill_request = self.get_object()
-        if skill_request.status == SkillRequest.Status.REJECTED:
-            return Response(status=status.HTTP_200_OK)
+
+        skill_request = SkillRequest.objects.select_for_update().get(
+            pk=skill_request.pk
+        )
+        _require_pending(skill_request)
 
         skill_request.status = SkillRequest.Status.REJECTED
         skill_request.reviewed_by = request.user
