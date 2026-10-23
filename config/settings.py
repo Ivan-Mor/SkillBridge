@@ -30,8 +30,13 @@ if str(APPS_DIR) not in sys.path:
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-SECRET_KEY = env.str("SECRET_KEY", default="django-insecure-dev-only-key")
 DEBUG = env.bool("DEBUG", default=False)
+SECRET_KEY = env.str("SECRET_KEY", default="django-insecure-dev-only-key")
+if not DEBUG and SECRET_KEY.startswith("django-insecure"):
+    # Известный из репо ключ в проде = подделка подписи JWT/reset-токенов.
+    raise ImproperlyConfigured(
+        "SECRET_KEY обязателен при DEBUG=False (не оставляйте dev-дефолт)."
+    )
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS") or ["localhost", "127.0.0.1"]
 
 
@@ -216,7 +221,11 @@ SOCIALACCOUNT_PROVIDERS = {
 # Password reset: срок жизни одноразовой ссылки (в секундах).
 PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 
-CORS_ALLOW_ALL_ORIGINS = True  # Поменять на явный вайтлист с регулярками
+# CORS: dev — все origin (фронт на :3000), прод — явный вайтлист.
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_ALL_ORIGINS = env.bool(
+    "CORS_ALLOW_ALL_ORIGINS", default=not CORS_ALLOWED_ORIGINS
+)
 
 
 ROOT_URLCONF = "config.urls"

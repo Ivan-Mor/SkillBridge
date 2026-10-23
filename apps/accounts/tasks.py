@@ -17,7 +17,11 @@ def ping() -> str:
     return "pong"
 
 
-@shared_task
+@shared_task(
+    autoretry_for=(OSError,),
+    retry_backoff=True,
+    max_retries=3,
+)
 def send_activation_email(user_id) -> None:
     """
     Письмо со ссылкой активации:
@@ -54,7 +58,11 @@ def send_activation_email(user_id) -> None:
     msg.send()
 
 
-@shared_task
+@shared_task(
+    autoretry_for=(OSError,),
+    retry_backoff=True,
+    max_retries=3,
+)
 def send_password_reset_email(user_id) -> None:
     """
     Письмо со ссылкой сброса пароля:
