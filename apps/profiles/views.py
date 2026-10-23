@@ -4,6 +4,8 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from certificates.permissions import IsOwner
+
 from .models import FriendRequest, FriendRequestDirection, UserProfile, UserSkill
 from .serializers import (
     FriendRequestSerializer,
@@ -13,15 +15,30 @@ from .serializers import (
 )
 
 
-class UserProfileViewSet(viewsets.ModelViewSet):
+class UserProfileViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    viewsets.GenericViewSet,
+):
+    """Профили пользователей.
+
+    list/retrieve — все авторизованные (каталог профилей).
+    update/partial_update — только свой профиль (IsOwner → 403).
+    Профиль создаётся сигналом вместе с юзером и живёт, пока жив
+    аккаунт, поэтому create/destroy отключены (405).
+    """
+
     serializer_class = UserProfileSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return UserProfile.objects.select_related("user").all()
 
-    def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+    def get_permissions(self):
+        if self.action in ("update", "partial_update"):
+            return [IsAuthenticated(), IsOwner()]
+        return [IsAuthenticated()]
 
 
 class UserSkillViewSet(viewsets.ModelViewSet):
