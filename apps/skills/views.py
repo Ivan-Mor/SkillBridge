@@ -1,5 +1,6 @@
 from django.db import transaction
 from django.utils import timezone
+from django.utils.text import slugify
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import mixins, status
 from rest_framework.decorators import action
@@ -12,8 +13,14 @@ from rest_framework.viewsets import GenericViewSet, ReadOnlyModelViewSet
 from accounts.models import User
 from certificates.permissions import IsModerator
 
-from .models import Skill, SkillRequest
+from .filters import SkillFilter
+from .models import Category, Skill, SkillRequest
 from .serializers import SkillRequestSerializer, SkillSerializer
+
+
+def _category_slug(text):
+    """Slug категории из свободного текста заявки: «Web Dev» -> WEB-DEV."""
+    return slugify(text.strip()).upper() or "OTHER"
 
 
 def _require_pending(skill_request):
@@ -28,17 +35,18 @@ class SkillViewSet(ReadOnlyModelViewSet):
     """
     Read-only справочник навыков: list/retrieve.
 
-    Фильтр: ?category=PROGRAMMING. Поиск: ?search=python (по title/description).
+    Фильтр: ?category=PROGRAMMING (несколько — через запятую).
+    Поиск: ?search=python (по title/description).
     """
 
-    queryset = Skill.objects.all()
+    queryset = Skill.objects.prefetch_related("categories")
     serializer_class = SkillSerializer
     # Публичный эндпоинт (справочник нужен при регистрации): игнорируем
     # Authorization и разрешаем всем.
     authentication_classes: list = []
     permission_classes = [AllowAny]
     filter_backends = [DjangoFilterBackend, SearchFilter]
-    filterset_fields = ["category"]
+    filterset_class = SkillFilter
     search_fields = ["title", "description"]
 
 
@@ -114,13 +122,17 @@ class SkillRequestViewSet(
 
         # get_or_create с iexact-поиском переиспользует существующий скилл
         # (без учёта регистра) и integrity-safe под concurrent-вставкой.
-        Skill.objects.get_or_create(
+        skill, _ = Skill.objects.get_or_create(
             title__iexact=skill_request.title,
-            defaults={
-                "title": skill_request.title,
-                "category": skill_request.category,
-            },
+            defaults={"title": skill_request.title},
         )
+
+        # Категории создаются свободно в момент approve (get_or_create по slug).
+        category, _ = Category.objects.get_or_create(
+            slug=_category_slug(skill_request.category),
+            defaults={"title": skill_request.category.strip()},
+        )
+        skill.categories.add(category)
 
         skill_request.status = SkillRequest.Status.APPROVED
         skill_request.reviewed_by = request.user

@@ -32,8 +32,10 @@ class UserSkillViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         # Только свои UserSkills → retrieve/update/delete чужого даст 404.
-        return UserSkill.objects.filter(user=self.request.user).select_related(
-            "user", "skill"
+        return (
+            UserSkill.objects.filter(user=self.request.user)
+            .select_related("user", "skill")
+            .prefetch_related("skill__categories")
         )
 
     def perform_create(self, serializer):

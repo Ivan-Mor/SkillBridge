@@ -179,8 +179,14 @@ def get_matches_for_user(user):
     for sids in students.values():
         relevant_skill_ids.update(sids)
     skills_map = {
-        s.pk: {"id": s.pk, "title": s.title, "category": s.category}
-        for s in Skill.objects.filter(pk__in=relevant_skill_ids)
+        s.pk: {
+            "id": s.pk,
+            "title": s.title,
+            "categories": [c.slug for c in s.categories.all()],
+        }
+        for s in Skill.objects.filter(pk__in=relevant_skill_ids).prefetch_related(
+            "categories"
+        )
     }
 
     now = timezone.now()

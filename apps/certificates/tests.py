@@ -32,7 +32,6 @@ class CertificateAPITest(APITestCase):
 
         self.skill = Skill.objects.create(
             title="Python",
-            category=Skill.Category.PROGRAMMING,
         )
 
         image = Image.new("RGB", (100, 100), color="red")
@@ -126,7 +125,6 @@ class CertificateAPITest(APITestCase):
 
         other_skill = Skill.objects.create(
             title="Django",
-            category=Skill.Category.PROGRAMMING,
         )
 
         Certificate.objects.create(
@@ -647,7 +645,6 @@ class CertificateAPITest(APITestCase):
 
         django_skill = Skill.objects.create(
             title="Django",
-            category=Skill.Category.PROGRAMMING,
         )
 
         Certificate.objects.create(

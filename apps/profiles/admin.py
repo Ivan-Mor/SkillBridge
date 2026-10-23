@@ -32,6 +32,6 @@ class UserProfileAdmin(admin.ModelAdmin):
 @admin.register(UserSkill)
 class UserSkillAdmin(admin.ModelAdmin):
     list_display = ("user", "skill", "type", "level", "created_at")
-    list_filter = ("type", "level", "skill__category")
+    list_filter = ("type", "level", "skill__categories")
     search_fields = ("user__email", "skill__title")
     raw_id_fields = ("user", "skill")

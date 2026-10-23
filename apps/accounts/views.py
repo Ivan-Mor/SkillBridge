@@ -65,7 +65,7 @@ class MeView(APIView):
     def get(self, request):
         user = (
             User.objects.select_related("profile")
-            .prefetch_related("skills__skill")
+            .prefetch_related("skills__skill__categories")
             .get(pk=request.user.pk)
         )
 

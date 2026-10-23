@@ -124,10 +124,15 @@ class FriendRequestSerializer(serializers.ModelSerializer):
 
 
 class UserSkillSerializer(serializers.ModelSerializer):
-    """Навык пользователя. skill — writable (pk), skill_title/category — для display."""
+    """Навык пользователя. skill — writable (pk), skill_title — для display."""
 
     skill_title = serializers.CharField(source="skill.title", read_only=True)
-    skill_category = serializers.CharField(source="skill.category", read_only=True)
+    skill_categories = serializers.SlugRelatedField(
+        source="skill.categories",
+        slug_field="slug",
+        many=True,
+        read_only=True,
+    )
 
     class Meta:
         model = UserSkill
@@ -137,10 +142,10 @@ class UserSkillSerializer(serializers.ModelSerializer):
             "type",
             "level",
             "skill_title",
-            "skill_category",
+            "skill_categories",
             "created_at",
         )
-        read_only_fields = ("id", "skill_title", "skill_category", "created_at")
+        read_only_fields = ("id", "skill_title", "skill_categories", "created_at")
 
     def validate(self, attrs):
         # UniqueConstraint(user, skill, type) НЕ валидируется DRF автоматически
