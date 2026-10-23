@@ -3,6 +3,8 @@ from django.db import models
 
 from skills.models import Skill
 
+from .storages import private_media_storage
+
 
 class Certificate(models.Model):
     user = models.ForeignKey(
@@ -21,6 +23,7 @@ class Certificate(models.Model):
 
     file = models.ImageField(
         upload_to="certificates/",
+        storage=private_media_storage,  # приватно: подписанные URL
         verbose_name="Сертификат",
     )
 
