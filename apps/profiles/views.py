@@ -74,11 +74,14 @@ class FriendViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     lookup_url_kwarg = "user_id"
 
     def get_queryset(self):
+        # order_by обязателен: пагинация по неупорядоченному queryset
+        # даёт UnorderedObjectListWarning и нестабильные страницы.
         return (
             UserProfile.objects.filter(
                 friend_of=self.request.user.profile,
             )
             .select_related("user")
+            .order_by("pk")
             .distinct()
         )
 
@@ -111,9 +114,14 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
     def get_queryset(self):
         user = self.request.user
 
-        return FriendRequest.objects.filter(
-            models.Q(from_user=user) | models.Q(to_user=user)
-        ).select_related("from_user", "to_user")
+        # Свежие заявки сверху; без order_by пагинация нестабильна.
+        return (
+            FriendRequest.objects.filter(
+                models.Q(from_user=user) | models.Q(to_user=user)
+            )
+            .select_related("from_user", "to_user")
+            .order_by("-created_at")
+        )
 
     @extend_schema(
         summary="Список заявок в друзья",
