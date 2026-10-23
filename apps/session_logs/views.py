@@ -21,6 +21,10 @@ class SessionLogViewSet(
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return SessionLog.objects.none()
+
         user = self.request.user
         return SessionLog.objects.filter(
             Q(mentor=user) | Q(student=user)

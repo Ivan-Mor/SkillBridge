@@ -54,6 +54,10 @@ class UserSkillViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return UserSkill.objects.none()
+
         # Только свои UserSkills → retrieve/update/delete чужого даст 404.
         return (
             UserSkill.objects.filter(user=self.request.user)
@@ -74,6 +78,10 @@ class FriendViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     lookup_url_kwarg = "user_id"
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return UserProfile.objects.none()
+
         # order_by обязателен: пагинация по неупорядоченному queryset
         # даёт UnorderedObjectListWarning и нестабильные страницы.
         return (
@@ -112,6 +120,10 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return FriendRequest.objects.none()
+
         user = self.request.user
 
         # Свежие заявки сверху; без order_by пагинация нестабильна.

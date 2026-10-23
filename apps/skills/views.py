@@ -75,6 +75,10 @@ class SkillRequestViewSet(
     filterset_fields = ["status", "category"]
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return SkillRequest.objects.none()
+
         qs = SkillRequest.objects.select_related("user", "reviewed_by")
         user = self.request.user
 
