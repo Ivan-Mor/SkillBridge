@@ -278,11 +278,18 @@ if "POSTGRES_HOST" in env:
 # Cache
 # https://docs.djangoproject.com/en/6.0/topics/cache/
 
+# Redis-пароль (опционально): пустой — без аутентификации (dev за 127.0.0.1).
+_REDIS_PASSWORD = env.str("REDIS_PASSWORD", default="")
+_REDIS_AUTH = f":{_REDIS_PASSWORD}@" if _REDIS_PASSWORD else ""
+
 if "REDIS_HOST" in env:
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.redis.RedisCache",
-            "LOCATION": f"redis://{env.str('REDIS_HOST')}:{env.str('REDIS_PORT', default='6379')}/0",
+            "LOCATION": (
+                f"redis://{_REDIS_AUTH}"
+                f"{env.str('REDIS_HOST')}:{env.str('REDIS_PORT', default='6379')}/0"
+            ),
         }
     }
 
@@ -321,7 +328,10 @@ USE_TZ = True
 # Celery
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html
 # Broker — Redis DB 1 (кэш на DB 0, result backend на DB 2; один контейнер redis).
-_REDIS_URL = f"redis://{env.str('REDIS_HOST', default='localhost')}:{env.str('REDIS_PORT', default='6379')}"
+_REDIS_URL = (
+    f"redis://{_REDIS_AUTH}"
+    f"{env.str('REDIS_HOST', default='localhost')}:{env.str('REDIS_PORT', default='6379')}"
+)
 CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default=f"{_REDIS_URL}/1")
 CELERY_RESULT_BACKEND = env.str("CELERY_RESULT_BACKEND", default=f"{_REDIS_URL}/2")
 CELERY_TIMEZONE = TIME_ZONE
