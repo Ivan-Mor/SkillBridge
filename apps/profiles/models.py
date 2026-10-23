@@ -68,6 +68,7 @@ class FriendRequest(models.Model):
         PENDING = "PENDING", "Ожидает"
         ACCEPTED = "ACCEPTED", "Принята"
         DECLINED = "DECLINED", "Отклонена"
+        CANCELLED = "CANCELLED", "Отменена отправителем"
 
     from_user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

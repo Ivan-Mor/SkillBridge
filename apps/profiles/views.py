@@ -16,6 +16,11 @@ from .serializers import (
 )
 
 
+def _side_blocked(friend_request):
+    """Заблокирована ли одна из сторон заявки (блок мог прийти позже)."""
+    return friend_request.from_user.is_blocked or friend_request.to_user.is_blocked
+
+
 class UserProfileViewSet(
     mixins.ListModelMixin,
     mixins.RetrieveModelMixin,
@@ -65,7 +70,6 @@ class FriendViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
 
     serializer_class = FriendSerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = None
     lookup_field = "user_id"
     lookup_url_kwarg = "user_id"
 
@@ -114,8 +118,8 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
     @extend_schema(
         summary="Список заявок в друзья",
         description=(
-            "Заявки текущего пользователя (входящие и исходящие). "
-            "Без direction — все; некорректное значение — 400."
+            "Заявки текущего пользователя (входящие и исходящие), "
+            "пагинировано. Без direction — все; некорректное значение — 400."
         ),
         parameters=[
             OpenApiParameter(
@@ -124,7 +128,6 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 description="Входящие (incoming) или исходящие (outgoing).",
             ),
         ],
-        responses=FriendRequestSerializer(many=True),
     )
     def list(self, request):
         direction = request.query_params.get("direction")
@@ -144,6 +147,14 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
 
         serializer = self.get_serializer(queryset, many=True)
 
@@ -258,6 +269,14 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Блок мог прийти после отправки заявки (KAN-114 режет только
+        # логин/refresh) — дружбу с заблокированной стороной не создаём.
+        if _side_blocked(friend_request):
+            return Response(
+                {"detail": "Одна из сторон заявки заблокирована."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         friend_request.status = FriendRequest.Status.ACCEPTED
         friend_request.save(update_fields=["status", "updated_at"])
 
@@ -296,6 +315,14 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        # Как в accept: блок после отправки заявки замораживает её
+        # решение до разблокировки.
+        if _side_blocked(friend_request):
+            return Response(
+                {"detail": "Одна из сторон заявки заблокирована."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         friend_request.status = FriendRequest.Status.DECLINED
         friend_request.save(update_fields=["status", "updated_at"])
 
@@ -303,7 +330,10 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
 
     @extend_schema(
         summary="Отменить свою заявку",
-        description="Только отправитель (403) и только PENDING (400).",
+        description=(
+            "Только отправитель (403) и только PENDING (400). "
+            "Ставит CANCELLED — отличимо от отказа получателем (DECLINED)."
+        ),
         request=None,
         responses={200: FriendRequestSerializer},
     )
@@ -328,7 +358,9 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        friend_request.status = FriendRequest.Status.DECLINED
+        # CANCELLED, а не DECLINED: отмена отправителем неотличима
+        # от отказа получателем в статистике/фильтрах.
+        friend_request.status = FriendRequest.Status.CANCELLED
         friend_request.save(update_fields=["status", "updated_at"])
 
         return Response(self.get_serializer(friend_request).data)
