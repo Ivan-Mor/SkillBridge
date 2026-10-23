@@ -16,8 +16,12 @@ def _require_status(session, expected):
         )
 
 
+@transaction.atomic
 def accept_session(session, user):
     """Peer принимает оффер. Offerer принять свой оффер не может."""
+    # Лочим строку: конкурентные accept/cancel у обоих в руках статус OFFERED,
+    # без лока last-write-wins — отменённая сессия может стать ACCEPTED.
+    session = SessionLog.objects.select_for_update().get(pk=session.pk)
     _require_status(session, SessionLog.Status.OFFERED)
     if user.pk == session.offered_by_id:
         raise ValidationError({"detail": "Нельзя принять собственное предложение."})
@@ -30,7 +34,9 @@ def accept_session(session, user):
     return session
 
 
+@transaction.atomic
 def end_session(session, user):
+    session = SessionLog.objects.select_for_update().get(pk=session.pk)
     _require_status(session, SessionLog.Status.ACCEPTED)
     if user.pk not in (session.mentor_id, session.student_id):
         raise ValidationError({"detail": "Вы не участник этой сессии."})
@@ -40,7 +46,9 @@ def end_session(session, user):
     return session
 
 
+@transaction.atomic
 def cancel_session(session, user):
+    session = SessionLog.objects.select_for_update().get(pk=session.pk)
     _require_status(session, SessionLog.Status.OFFERED)
     if user.pk not in (session.mentor_id, session.student_id):
         raise ValidationError({"detail": "Вы не участник этой сессии."})
