@@ -54,6 +54,13 @@ class UserProfile(models.Model):
         return f"Профиль: {self.user.email}"
 
 
+class FriendRequestDirection(models.TextChoices):
+    """Фильтр списка заявок: пришедшие или отправленные."""
+
+    INCOMING = "incoming", "Входящие"
+    OUTGOING = "outgoing", "Исходящие"
+
+
 class FriendRequest(models.Model):
     """Заявка пользователя на добавление в друзья."""
 

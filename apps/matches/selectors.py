@@ -48,7 +48,7 @@ MIN_MATCH_SCORE = 0
 
 
 def _level_delta_score(mentor_level, learner_level):
-    """Бонус/штраф за разницу уровней ментора и ученика (по code review)."""
+    """Бонус/штраф за разницу уровней ментора и ученика."""
     delta = LEVEL_VALUES.get(mentor_level, 0) - LEVEL_VALUES.get(learner_level, 0)
     if delta >= 2:
         return 30
@@ -111,7 +111,6 @@ def calculate_match_score(they_teach_me, i_teach_them, learn_levels, candidate, 
     """Score для одного кандидата по формуле из модуля docstring."""
     mutual = len(they_teach_me) + len(i_teach_them)
 
-    # Бонус за матч уровней: per skill в they_teach_me (B TEACH → A LEARN).
     level_bonus = 0
     for skill_id, mentor_level in they_teach_me.items():
         learner_level = learn_levels.get(skill_id)
@@ -159,7 +158,7 @@ def get_matches_for_user(user):
 
     learn_levels, teach_ids = get_user_skill_sets(user)
     if not learn_levels:
-        return []  # A ничего не хочет учить → мэтчить нечего
+        return []
 
     teachers = find_teachers(learn_levels.keys(), user)
     if not teachers:
@@ -167,7 +166,6 @@ def get_matches_for_user(user):
 
     students = find_students(teach_ids, user)
 
-    # Отсечь неактивных/заблокированных.
     candidates = {
         u.pk: u
         for u in User.objects.filter(
@@ -175,7 +173,6 @@ def get_matches_for_user(user):
         ).select_related("profile")
     }
 
-    # Skill-meta для display (id → {title, category}).
     relevant_skill_ids = set()
     for pairs in teachers.values():
         relevant_skill_ids.update(pairs.keys())
