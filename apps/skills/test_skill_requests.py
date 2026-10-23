@@ -383,7 +383,7 @@ def test_moderator_sees_pending_requests_from_different_users(
     titles = {item["title"] for item in resp.data["results"]}
     assert titles == {"Docker", "Rust"}
 
-    emails = {item["user_email"] for item in resp.data["results"]}
+    emails = {item["user"] for item in resp.data["results"]}
     assert emails == {user.email, other_user.email}
 
 
