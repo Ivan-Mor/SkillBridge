@@ -199,3 +199,77 @@ def test_both_reviews_then_confirm_completes(user, other_user, skill):
     c2 = student_client.post(f"{SESSIONS_URL}{session.pk}/confirm/")
     assert c2.status_code == 200
     assert c2.data["status"] == "COMPLETED"
+
+
+@pytest.mark.django_db
+def test_patch_rating_updates_review(authed_client, user, other_user, skill):
+    # PATCH без to_user/session раньше падал с KeyError → 500.
+    session = _pending_session(user, other_user, skill)
+    review = Review.objects.create(
+        from_user=user,
+        to_user=other_user,
+        session=session,
+        rating=5,
+    )
+
+    resp = authed_client.patch(
+        f"{URL}{review.pk}/",
+        {"rating": 3},
+        format="json",
+    )
+
+    assert resp.status_code == 200
+    review.refresh_from_db()
+    assert review.rating == 3
+
+
+@pytest.mark.django_db
+def test_update_cannot_change_to_user(
+    authed_client,
+    user,
+    other_user,
+    third_user,
+    skill,
+):
+    session = _pending_session(user, other_user, skill)
+    review = Review.objects.create(
+        from_user=user,
+        to_user=other_user,
+        session=session,
+        rating=5,
+    )
+
+    resp = authed_client.patch(
+        f"{URL}{review.pk}/",
+        {"to_user": third_user.pk},
+        format="json",
+    )
+
+    assert resp.status_code == 400
+    assert "to_user" in resp.data
+
+
+@pytest.mark.django_db
+def test_put_with_same_fields_updates_rating(authed_client, user, other_user, skill):
+    session = _pending_session(user, other_user, skill)
+    review = Review.objects.create(
+        from_user=user,
+        to_user=other_user,
+        session=session,
+        rating=5,
+    )
+
+    resp = authed_client.put(
+        f"{URL}{review.pk}/",
+        {
+            "to_user": other_user.pk,
+            "session": session.pk,
+            "rating": 2,
+            "comment": "изменил мнение",
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 200
+    review.refresh_from_db()
+    assert review.rating == 2

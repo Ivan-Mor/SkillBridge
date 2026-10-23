@@ -1,5 +1,7 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from rest_framework import viewsets
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 
 from .models import Review
@@ -29,4 +31,12 @@ class ReviewViewSet(viewsets.ModelViewSet):
         ).select_related("from_user", "to_user")
 
     def perform_create(self, serializer):
-        serializer.save(from_user=self.request.user)
+        # Гонка дублей: два конкурентных POST проходят exists()-проверку в
+        # validate, второй роняет UniqueConstraint → IntegrityError → 500.
+        try:
+            with transaction.atomic():
+                serializer.save(from_user=self.request.user)
+        except IntegrityError as error:
+            raise ValidationError(
+                {"session": "Отзыв по этой сессии уже оставлен."}
+            ) from error

@@ -34,6 +34,19 @@ class ReviewSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         request_user = self.context["request"].user
+
+        if self.instance is not None:
+            # Редактирование (PATCH/PUT): пара to_user/session неизменяема,
+            # остальные проверки создания здесь не нужны. attrs при partial
+            # содержит только переданные поля — attrs["to_user"] падало бы
+            # с KeyError → 500.
+            for field in ("to_user", "session"):
+                if field in attrs and attrs[field] != getattr(self.instance, field):
+                    raise serializers.ValidationError(
+                        {field: "Это поле нельзя менять после создания отзыва."}
+                    )
+            return attrs
+
         to_user = attrs["to_user"]
         session = attrs["session"]
 
