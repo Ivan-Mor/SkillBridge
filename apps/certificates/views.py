@@ -51,7 +51,7 @@ class CertificateViewSet(viewsets.ModelViewSet):
             "user",
             "skill",
             "verified_by",
-        )
+        ).prefetch_related("skill__categories")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)

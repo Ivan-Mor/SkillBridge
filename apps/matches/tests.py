@@ -60,7 +60,7 @@ def authed_client(api_client, user):
 
 @pytest.fixture
 def skill_python(db):
-    return Skill.objects.create(title="Python", category=Skill.Category.PROGRAMMING)
+    return Skill.objects.create(title="Python")
 
 
 # --- _level_delta_score (unit, table) ---
@@ -110,7 +110,7 @@ def test_single_direction_match(user, skill_python):
 def test_mutual_match_both_directions(user, skill_python):
     # A: LEARN Python + TEACH Guitar; B: TEACH Python + LEARN Guitar → mutual=2.
     b = _make_user("b@x.com")
-    guitar = Skill.objects.create(title="Guitar", category=Skill.Category.MUSIC)
+    guitar = Skill.objects.create(title="Guitar")
     _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
     _add_us(user, guitar, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
     _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)

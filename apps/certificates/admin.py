@@ -16,7 +16,7 @@ class CertificateAdmin(admin.ModelAdmin):
 
     list_filter = (
         "is_verified",
-        "skill__category",
+        "skill__categories",
     )
 
     search_fields = (

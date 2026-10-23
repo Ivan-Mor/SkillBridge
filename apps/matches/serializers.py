@@ -6,7 +6,7 @@ class SkillBriefSerializer(serializers.Serializer):
 
     id = serializers.IntegerField(read_only=True)
     title = serializers.CharField(read_only=True)
-    category = serializers.CharField(read_only=True)
+    categories = serializers.ListField(child=serializers.CharField(), read_only=True)
 
 
 class UserBriefSerializer(serializers.Serializer):

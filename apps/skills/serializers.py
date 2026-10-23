@@ -6,9 +6,15 @@ from .models import Skill, SkillRequest
 class SkillSerializer(serializers.ModelSerializer):
     """Справочник навыков — только для чтения."""
 
+    categories = serializers.SlugRelatedField(
+        slug_field="slug",
+        many=True,
+        read_only=True,
+    )
+
     class Meta:
         model = Skill
-        fields = ("id", "title", "category", "description", "created_at")
+        fields = ("id", "title", "categories", "description", "created_at")
         read_only_fields = fields
 
 

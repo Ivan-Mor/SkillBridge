@@ -48,7 +48,7 @@ def authed_client(api_client, user):
 def _create_payload(**overrides):
     data = {
         "title": "Docker",
-        "category": Skill.Category.PROGRAMMING,
+        "category": "PROGRAMMING",
     }
     data.update(overrides)
     return data
@@ -91,7 +91,7 @@ def test_duplicate_pending_title_case_insensitive_400(authed_client):
 
 @pytest.mark.django_db
 def test_create_when_skill_exists_400(authed_client):
-    Skill.objects.create(title="Python", category=Skill.Category.PROGRAMMING)
+    Skill.objects.create(title="Python")
     resp = authed_client.post(
         URL_LIST,
         _create_payload(title="python"),
@@ -106,7 +106,7 @@ def test_create_same_title_after_reject_ok(authed_client, user):
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.REJECTED,
     )
     resp = authed_client.post(URL_LIST, _create_payload(title="Docker"), format="json")
@@ -119,7 +119,7 @@ def test_user_cannot_approve_403(authed_client, user):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     resp = authed_client.post(
         reverse("skill-request-approve", args=[skill_request.pk]),
@@ -135,7 +135,7 @@ def test_moderator_approve_creates_skill(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.post(reverse("skill-request-approve", args=[skill_request.pk]))
@@ -153,7 +153,7 @@ def test_second_approve_returns_400(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     url = reverse("skill-request-approve", args=[skill_request.pk])
@@ -174,7 +174,7 @@ def test_approve_after_reject_returns_400(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.REJECTED,
     )
     api_client.force_authenticate(user=moderator)
@@ -194,7 +194,7 @@ def test_reject_after_approve_returns_400(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     approve_url = reverse("skill-request-approve", args=[skill_request.pk])
@@ -215,7 +215,7 @@ def test_second_reject_returns_400(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     url = reverse("skill-request-reject", args=[skill_request.pk])
@@ -234,12 +234,11 @@ def test_second_reject_returns_400(api_client, user, moderator):
 def test_approve_reuses_existing_skill_case_insensitive(api_client, user, moderator):
     existing = Skill.objects.create(
         title="Python",
-        category=Skill.Category.PROGRAMMING,
     )
     skill_request = SkillRequest.objects.create(
         user=user,
         title="python",
-        category=Skill.Category.LANGUAGES,
+        category="LANGUAGES",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.post(reverse("skill-request-approve", args=[skill_request.pk]))
@@ -253,7 +252,7 @@ def test_user_retrieve_foreign_request_404(authed_client, other_user):
     skill_request = SkillRequest.objects.create(
         user=other_user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     resp = authed_client.get(reverse("skill-request-detail", args=[skill_request.pk]))
     assert resp.status_code == 404
@@ -264,7 +263,7 @@ def test_moderator_can_retrieve_foreign_request(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.get(reverse("skill-request-detail", args=[skill_request.pk]))
@@ -277,12 +276,12 @@ def test_list_returns_only_own_even_for_moderator(api_client, user, moderator):
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=moderator,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.get(URL_LIST)
@@ -296,13 +295,13 @@ def test_list_filter_by_status(authed_client, user):
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.PENDING,
     )
     SkillRequest.objects.create(
         user=user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.APPROVED,
     )
     resp = authed_client.get(f"{URL_LIST}?status=PENDING")
@@ -316,7 +315,7 @@ def test_user_cannot_patch_status(authed_client, user):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     resp = authed_client.patch(
         reverse("skill-request-detail", args=[skill_request.pk]),
@@ -333,7 +332,7 @@ def test_moderator_reject_does_not_create_skill(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.post(reverse("skill-request-reject", args=[skill_request.pk]))
@@ -360,17 +359,17 @@ def test_moderator_sees_pending_requests_from_different_users(
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=other_user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=user,
         title="Python",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.REJECTED,
     )
 
@@ -404,7 +403,7 @@ def test_moderator_can_approve_request_from_moderation_queue(
     SkillRequest.objects.create(
         user=user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
 
     api_client.force_authenticate(user=moderator)
@@ -433,7 +432,7 @@ def test_approved_request_disappears_from_moderation_queue(
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
 
     api_client.force_authenticate(user=moderator)
@@ -465,19 +464,19 @@ def test_moderation_queue_filter_by_category(
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=other_user,
         title="English",
-        category=Skill.Category.LANGUAGES,
+        category="LANGUAGES",
     )
 
     api_client.force_authenticate(user=moderator)
 
     resp = api_client.get(
         reverse("skill-request-moderation"),
-        {"category": Skill.Category.PROGRAMMING},
+        {"category": "PROGRAMMING"},
     )
 
     assert resp.status_code == 200

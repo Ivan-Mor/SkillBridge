@@ -14,8 +14,10 @@ class CertificateSerializer(serializers.ModelSerializer):
         read_only=True,
     )
 
-    skill_category = serializers.CharField(
-        source="skill.category",
+    skill_categories = serializers.SlugRelatedField(
+        source="skill.categories",
+        slug_field="slug",
+        many=True,
         read_only=True,
     )
 
@@ -27,7 +29,7 @@ class CertificateSerializer(serializers.ModelSerializer):
             "user",
             "skill",
             "skill_title",
-            "skill_category",
+            "skill_categories",
             "file",
             "is_verified",
             "verified_at",
@@ -41,7 +43,7 @@ class CertificateSerializer(serializers.ModelSerializer):
             "verified_at",
             "created_at",
             "skill_title",
-            "skill_category",
+            "skill_categories",
         ]
 
     def validate(self, attrs):

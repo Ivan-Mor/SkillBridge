@@ -37,7 +37,7 @@ def stranger(db):
 
 @pytest.fixture
 def skill(db):
-    return Skill.objects.create(title="Python", category=Skill.Category.PROGRAMMING)
+    return Skill.objects.create(title="Python")
 
 
 @pytest.fixture
