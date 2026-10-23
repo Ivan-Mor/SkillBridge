@@ -32,7 +32,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "reviews_count",
         ]
 
-    def get_avatar_url(self, obj):
+    def get_avatar_url(self, obj) -> str | None:
         if obj.avatar:
             return obj.avatar.url
         return None
@@ -57,13 +57,13 @@ class FriendSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
-    def get_avatar_url(self, obj):
+    def get_avatar_url(self, obj) -> str | None:
         if not obj.avatar:
             return None
 
         return obj.avatar.url
 
-    def get_is_online(self, obj):
+    def get_is_online(self, obj) -> bool:
         if obj.user.last_seen is None:
             return False
 

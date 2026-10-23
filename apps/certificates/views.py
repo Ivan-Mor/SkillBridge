@@ -15,6 +15,10 @@ class CertificateViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return Certificate.objects.none()
+
         user = self.request.user
 
         if self.action == "list":

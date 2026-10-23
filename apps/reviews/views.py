@@ -13,6 +13,10 @@ class ReviewViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return Review.objects.none()
+
         user = self.request.user
         if self.action in ("update", "partial_update", "destroy"):
             # Редактировать/удалять — только отзывы, которые юзер сам написал.
