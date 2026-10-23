@@ -79,20 +79,16 @@ services:
     command: >
       sh -c "python manage.py migrate &&
              python manage.py runserver 0.0.0.0:8000"
+    # Весь .env едет в контейнер; environment перекрывает только то,
+    # что внутри docker-сети отличается (хосты сервисов).
+    env_file:
+      - path: .env
+        required: false
     environment:
-      SECRET_KEY: ${SECRET_KEY}
-      DEBUG: ${DEBUG}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-False}
-      CAPTCHA_SITE_KEY: ${CAPTCHA_SITE_KEY:-}
-      CAPTCHA_SECRET_KEY: ${CAPTCHA_SECRET_KEY:-}
     volumes:
       - .:/app
     ports:
@@ -108,20 +104,14 @@ services:
     container_name: skillbridge-worker
     restart: unless-stopped
     command: celery -A config worker -l info
+    env_file:
+      - path: .env
+        required: false
     environment:
-      SECRET_KEY: ${SECRET_KEY}
-      DEBUG: ${DEBUG}
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_HOST: db
       POSTGRES_PORT: 5432
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-False}
-      CAPTCHA_SITE_KEY: ${CAPTCHA_SITE_KEY:-}
-      CAPTCHA_SECRET_KEY: ${CAPTCHA_SECRET_KEY:-}
     volumes:
       - .:/app
     depends_on:
