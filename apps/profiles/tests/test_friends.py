@@ -40,7 +40,10 @@ class TestFriendsAPI:
         response = self.client.get("/api/friends/")
 
         assert response.status_code == 200
-        assert response.data == [
+        assert response.data["count"] == 1
+        assert response.data["next"] is None
+        assert response.data["previous"] is None
+        assert response.data["results"] == [
             {
                 "id": self.friend_profile.id,
                 "email": "friend@example.com",
@@ -56,7 +59,8 @@ class TestFriendsAPI:
         response = self.client.get("/api/friends/")
 
         assert response.status_code == 200
-        assert response.data == []
+        assert response.data["count"] == 0
+        assert response.data["results"] == []
 
     def test_delete_friend_removes_relationship_both_directions(self):
         self.user_profile.friends.add(self.friend_profile)
@@ -114,7 +118,7 @@ class TestFriendsAPI:
         response = self.client.get("/api/friends/")
 
         assert response.status_code == 200
-        assert response.data[0]["is_online"] is True
+        assert response.data["results"][0]["is_online"] is True
 
     def test_create_friend_request(self):
         response = self.client.post(
@@ -146,10 +150,11 @@ class TestFriendsAPI:
         )
 
         assert response.status_code == 200
-        assert len(response.data) == 1
-        assert response.data[0]["from_user"] == self.friend.id
-        assert response.data[0]["to_user"] == self.user.id
-        assert response.data[0]["status"] == "PENDING"
+        assert response.data["count"] == 1
+        assert len(response.data["results"]) == 1
+        assert response.data["results"][0]["from_user"] == self.friend.id
+        assert response.data["results"][0]["to_user"] == self.user.id
+        assert response.data["results"][0]["status"] == "PENDING"
 
     def test_get_outgoing_friend_requests(self):
         FriendRequest.objects.create(
@@ -163,10 +168,11 @@ class TestFriendsAPI:
         )
 
         assert response.status_code == 200
-        assert len(response.data) == 1
-        assert response.data[0]["from_user"] == self.user.id
-        assert response.data[0]["to_user"] == self.friend.id
-        assert response.data[0]["status"] == "PENDING"
+        assert response.data["count"] == 1
+        assert len(response.data["results"]) == 1
+        assert response.data["results"][0]["from_user"] == self.user.id
+        assert response.data["results"][0]["to_user"] == self.friend.id
+        assert response.data["results"][0]["status"] == "PENDING"
 
     def test_invalid_friend_request_direction(self):
         response = self.client.get(
@@ -428,10 +434,82 @@ class TestFriendsAPI:
         )
 
         assert response.status_code == 200
+        assert response.data["status"] == "CANCELLED"
 
         friend_request.refresh_from_db()
 
-        assert friend_request.status == FriendRequest.Status.DECLINED
+        assert friend_request.status == FriendRequest.Status.CANCELLED
+
+    def test_cancel_is_distinct_from_decline(self):
+        # CANCELLED (отправитель) ≠ DECLINED (получатель): статистика
+        # и фильтры должны их различать.
+        cancelled = FriendRequest.objects.create(
+            from_user=self.user,
+            to_user=self.friend,
+            status=FriendRequest.Status.CANCELLED,
+        )
+        declined = FriendRequest.objects.create(
+            from_user=self.other_user,
+            to_user=self.user,
+            status=FriendRequest.Status.DECLINED,
+        )
+
+        assert cancelled.status != declined.status
+
+    def test_accept_when_sender_blocked_returns_400(self):
+        # Отправителя заблокировали после отправки заявки: дружбу
+        # с заблокированным создавать нельзя.
+        friend_request = FriendRequest.objects.create(
+            from_user=self.friend,
+            to_user=self.user,
+            status=FriendRequest.Status.PENDING,
+        )
+        self.friend.is_blocked = True
+        self.friend.save(update_fields=["is_blocked"])
+
+        response = self.client.post(
+            f"/api/friends/requests/{friend_request.id}/accept/",
+        )
+
+        assert response.status_code == 400
+
+        friend_request.refresh_from_db()
+        assert friend_request.status == FriendRequest.Status.PENDING
+
+    def test_accept_when_recipient_blocked_returns_400(self):
+        # Получателя заблокировали после отправки заявки: действующий
+        # access-токен ещё жив (KAN-114 режет только логин/refresh).
+        friend_request = FriendRequest.objects.create(
+            from_user=self.friend,
+            to_user=self.user,
+            status=FriendRequest.Status.PENDING,
+        )
+        self.user.is_blocked = True
+        self.user.save(update_fields=["is_blocked"])
+
+        response = self.client.post(
+            f"/api/friends/requests/{friend_request.id}/accept/",
+        )
+
+        assert response.status_code == 400
+
+    def test_decline_when_sender_blocked_returns_400(self):
+        friend_request = FriendRequest.objects.create(
+            from_user=self.friend,
+            to_user=self.user,
+            status=FriendRequest.Status.PENDING,
+        )
+        self.friend.is_blocked = True
+        self.friend.save(update_fields=["is_blocked"])
+
+        response = self.client.post(
+            f"/api/friends/requests/{friend_request.id}/decline/",
+        )
+
+        assert response.status_code == 400
+
+        friend_request.refresh_from_db()
+        assert friend_request.status == FriendRequest.Status.PENDING
 
     def test_recipient_cannot_cancel_friend_request(self):
         friend_request = FriendRequest.objects.create(
@@ -471,8 +549,9 @@ class TestFriendsAPI:
         response = self.client.get("/api/friends/")
 
         assert response.status_code == 200
-        assert len(response.data) == 1
-        assert response.data[0]["email"] == self.user.email
+        assert response.data["count"] == 1
+        assert len(response.data["results"]) == 1
+        assert response.data["results"][0]["email"] == self.user.email
 
         # 4. Удаляем друга
         response = self.client.delete(
@@ -485,7 +564,8 @@ class TestFriendsAPI:
         response = self.client.get("/api/friends/")
 
         assert response.status_code == 200
-        assert response.data == []
+        assert response.data["count"] == 0
+        assert response.data["results"] == []
 
     def test_friend_requests_require_authentication(self):
         self.client.force_authenticate(user=None)
