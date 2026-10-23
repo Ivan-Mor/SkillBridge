@@ -1,6 +1,8 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
+from django.db import IntegrityError
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -231,6 +233,63 @@ class TestFriendsAPI:
             to_user=self.friend,
             status=FriendRequest.Status.PENDING,
         ).exists()
+
+    def test_create_friend_request_to_existing_friend_returns_400(self):
+        self.user_profile.friends.add(self.friend_profile)
+        self.friend_profile.friends.add(self.user_profile)
+
+        response = self.client.post(
+            "/api/friends/requests/",
+            {"to_user": self.friend.id},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert "to_user" in response.data
+
+        assert not FriendRequest.objects.exists()
+
+    def test_create_friend_request_with_accepted_request_returns_400(self):
+        # Между пользователями уже есть ACCEPTED-заявка и они друзья:
+        # повторная заявка не должна создаваться (guard до проверки PENDING).
+        self.user_profile.friends.add(self.friend_profile)
+        self.friend_profile.friends.add(self.user_profile)
+        FriendRequest.objects.create(
+            from_user=self.friend,
+            to_user=self.user,
+            status=FriendRequest.Status.ACCEPTED,
+        )
+
+        response = self.client.post(
+            "/api/friends/requests/",
+            {"to_user": self.friend.id},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert "to_user" in response.data
+
+        assert FriendRequest.objects.count() == 1
+
+    def test_create_friend_request_race_duplicate_returns_400(self):
+        # Гонка дублей: PENDING-заявка создаётся после validate, но до save.
+        with patch.object(
+            FriendRequest.objects,
+            "create",
+            side_effect=IntegrityError("duplicate key"),
+        ):
+            response = self.client.post(
+                "/api/friends/requests/",
+                {"to_user": self.friend.id},
+                format="json",
+            )
+
+        assert response.status_code == 400
+        assert response.data["to_user"] == (
+            "Заявка этому пользователю уже отправлена."
+        )
+        assert not FriendRequest.objects.exists()
+
 
     def test_reciprocal_pending_request_auto_accepts(self):
         existing_request = FriendRequest.objects.create(

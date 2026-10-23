@@ -106,6 +106,11 @@ class FriendRequestSerializer(serializers.ModelSerializer):
                 {"to_user": "Нельзя отправить заявку заблокированному пользователю."}
             )
 
+        if UserProfile.objects.filter(user=from_user, friends__user=to_user).exists():
+            raise serializers.ValidationError(
+                {"to_user": "Пользователь уже у вас в друзьях."}
+            )
+
         if FriendRequest.objects.filter(
             from_user=from_user,
             to_user=to_user,

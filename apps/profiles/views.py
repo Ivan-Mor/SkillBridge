@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import IntegrityError, models, transaction
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -104,24 +104,43 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
 
         return Response(serializer.data)
 
+    @transaction.atomic
     def create(self, request):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
         to_user = serializer.validated_data["to_user"]
 
-        reciprocal_request = FriendRequest.objects.filter(
-            from_user=to_user,
-            to_user=request.user,
-            status=FriendRequest.Status.PENDING,
-        ).first()
+        # Лочим оба профиля в порядке pk (исключаем deadlock): сериализатор
+        # проверял дружбу и дубликаты без лока — перепроверяем состояние под ним.
+        locked_profiles = {
+            profile.user_id: profile
+            for profile in UserProfile.objects.select_for_update()
+            .filter(user__in=[request.user, to_user])
+            .order_by("pk")
+        }
+        current_profile = locked_profiles[request.user.id]
+        target_profile = locked_profiles[to_user.id]
+
+        if current_profile.friends.filter(pk=target_profile.pk).exists():
+            return Response(
+                {"to_user": "Пользователь уже у вас в друзьях."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        reciprocal_request = (
+            FriendRequest.objects.select_for_update()
+            .filter(
+                from_user=to_user,
+                to_user=request.user,
+                status=FriendRequest.Status.PENDING,
+            )
+            .first()
+        )
 
         if reciprocal_request:
             reciprocal_request.status = FriendRequest.Status.ACCEPTED
             reciprocal_request.save(update_fields=["status", "updated_at"])
-
-            current_profile = request.user.profile
-            target_profile = to_user.profile
 
             current_profile.friends.add(target_profile)
             target_profile.friends.add(current_profile)
@@ -134,7 +153,17 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 status=status.HTTP_201_CREATED,
             )
 
-        friend_request = serializer.save(from_user=request.user)
+        try:
+            # Внутренний atomic — savepoint: при гонке дублей (частичный
+            # unique constraint) откатываемся к этому моменту и отвечаем
+            # 400 вместо необработанного IntegrityError → 500.
+            with transaction.atomic():
+                friend_request = serializer.save(from_user=request.user)
+        except IntegrityError:
+            return Response(
+                {"to_user": "Заявка этому пользователю уже отправлена."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         return Response(
             self.get_serializer(friend_request).data,
@@ -142,6 +171,7 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
         )
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def accept(self, request, pk=None):
         friend_request = self.get_object()
 
@@ -150,6 +180,12 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 {"detail": "Только получатель может принять заявку."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        # Перечитываем под локом: параллельный accept/decline/cancel
+        # того же объекта не пройдёт мимо проверки статуса.
+        friend_request = FriendRequest.objects.select_for_update().get(
+            pk=friend_request.pk
+        )
 
         if friend_request.status != FriendRequest.Status.PENDING:
             return Response(
@@ -169,6 +205,7 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
         return Response(self.get_serializer(friend_request).data)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def decline(self, request, pk=None):
         friend_request = self.get_object()
 
@@ -177,6 +214,10 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 {"detail": "Только получатель может отклонить заявку."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        friend_request = FriendRequest.objects.select_for_update().get(
+            pk=friend_request.pk
+        )
 
         if friend_request.status != FriendRequest.Status.PENDING:
             return Response(
@@ -190,6 +231,7 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
         return Response(self.get_serializer(friend_request).data)
 
     @action(detail=True, methods=["post"])
+    @transaction.atomic
     def cancel(self, request, pk=None):
         friend_request = self.get_object()
 
@@ -198,6 +240,10 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
                 {"detail": "Только отправитель может отменить заявку."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+
+        friend_request = FriendRequest.objects.select_for_update().get(
+            pk=friend_request.pk
+        )
 
         if friend_request.status != FriendRequest.Status.PENDING:
             return Response(
