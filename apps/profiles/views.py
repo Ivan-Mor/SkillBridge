@@ -4,7 +4,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import FriendRequest, UserProfile, UserSkill
+from .models import FriendRequest, FriendRequestDirection, UserProfile, UserSkill
 from .serializers import (
     FriendRequestSerializer,
     FriendSerializer,
@@ -86,13 +86,17 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
 
         queryset = self.get_queryset()
 
-        if direction == "incoming":
+        if direction == FriendRequestDirection.INCOMING:
             queryset = queryset.filter(to_user=request.user)
-        elif direction == "outgoing":
+        elif direction == FriendRequestDirection.OUTGOING:
             queryset = queryset.filter(from_user=request.user)
         elif direction is not None:
             return Response(
-                {"direction": "Допустимые значения: incoming, outgoing."},
+                {
+                    "direction": "Допустимые значения: "
+                    f"{FriendRequestDirection.INCOMING}, "
+                    f"{FriendRequestDirection.OUTGOING}."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
