@@ -288,3 +288,104 @@ def test_cache_invalidated_on_review(authed_client, user, skill_python):
     # Старый ключ догорает TTL; GET идёт в g{new} и пересчитывает с avg_rating=5.
     resp = authed_client.get(URL)
     assert resp.data[0]["score"] == 15030  # 1*10000 + 5*1000 + 30
+
+
+# --- FRIEND_BOOST: приоритет друзей (6.7) ---
+
+
+def _make_friends(u1, u2):
+    # Дружба в приложении всегда пишется в обе стороны.
+    u1.profile.friends.add(u2.profile)
+    u2.profile.friends.add(u1.profile)
+
+
+@pytest.mark.django_db
+def test_scoring_includes_friend_boost(user, skill_python):
+    # score = 1*10000 + 5000 (друг) + 0*1000 + 0*100 + 30 + 0 = 15030.
+    b = _make_user("b@x.com")
+    _make_friends(user, b)
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    matches = get_matches_for_user(user)
+    assert matches[0]["score"] == 15030
+    assert matches[0]["is_friend"] is True
+
+
+@pytest.mark.django_db
+def test_friend_ranks_above_non_friend(user, skill_python):
+    # Оба кандидата одинаковые, но B — друг: FRIEND_BOOST поднимает его.
+    b_friend = _make_user("friend@x.com")
+    c_stranger = _make_user("stranger@x.com")
+    _make_friends(user, b_friend)
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    for candidate in (b_friend, c_stranger):
+        _add_us(candidate, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    matches = get_matches_for_user(user)
+    assert len(matches) == 2
+    assert matches[0]["user"]["email"] == "friend@x.com"
+    assert matches[0]["is_friend"] is True
+    assert matches[0]["score"] == matches[1]["score"] + 5000
+    assert matches[1]["user"]["email"] == "stranger@x.com"
+    assert matches[1]["is_friend"] is False
+
+
+@pytest.mark.django_db
+def test_karma_debt_blocks_matches_even_with_friends(user, skill_python):
+    # Карма-блок приоритетнее дружбы: долг → вообще без мэтчей.
+    b = _make_user("b@x.com")
+    _make_friends(user, b)
+    user.karma_debt = 1
+    user.save(update_fields=["karma_debt"])
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    assert get_matches_for_user(user) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cache_bumps_on_friendship_change(authed_client, user, skill_python):
+    # Изменение дружбы должно менять поколение кэша (как Review).
+    # transaction=True: on_commit реально стреляет.
+    b = _make_user("b@x.com")
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    resp = authed_client.get(URL)
+    assert resp.status_code == 200
+    assert resp.data[0]["score"] == 10030  # ещё не друзья
+
+    old_gen = get_matches_generation()
+    old_key = matches_cache_key(user.pk)
+    assert cache.get(old_key) is not None
+
+    _make_friends(user, b)
+
+    # Дружба = два .add() → два бампа; важно, что поколение выросло.
+    assert get_matches_generation() > old_gen
+    # GET идёт в g{new} и пересчитывает с FRIEND_BOOST.
+    resp = authed_client.get(URL)
+    assert resp.data[0]["score"] == 15030  # 1*10000 + 5000 + 30
+    assert resp.data[0]["is_friend"] is True
+
+
+@pytest.mark.django_db(transaction=True)
+def test_cache_bumps_on_unfriend(authed_client, user, skill_python):
+    b = _make_user("b@x.com")
+    _make_friends(user, b)
+    _add_us(user, skill_python, UserSkill.Type.LEARN, UserSkill.Level.BEGINNER)
+    _add_us(b, skill_python, UserSkill.Type.TEACH, UserSkill.Level.EXPERT)
+
+    resp = authed_client.get(URL)
+    assert resp.data[0]["score"] == 15030
+
+    old_gen = get_matches_generation()
+    user.profile.friends.remove(b.profile)
+    b.profile.friends.remove(user.profile)
+
+    # Два .remove() → два бампа; важно, что поколение выросло.
+    assert get_matches_generation() > old_gen
+    resp = authed_client.get(URL)
+    assert resp.data[0]["score"] == 10030
+    assert resp.data[0]["is_friend"] is False

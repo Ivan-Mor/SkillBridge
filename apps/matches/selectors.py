@@ -5,10 +5,14 @@
   скорим по формуле и возвращаем топ-N.
   Если у A karma_debt > 0 — пустой список (нельзя учиться, пока не отдаст долг).
 
-score = mutual * MUTUAL_WEIGHT + avg_rating * AVG_RATING_WEIGHT
+score = mutual * MUTUAL_WEIGHT + friend_bonus + avg_rating * AVG_RATING_WEIGHT
         + karma_debt * KARMA_DEBT_WEIGHT + level_bonus + activity_bonus
   где:
     mutual       = |B TEACH ∩ A LEARN| + |A TEACH ∩ B LEARN|  (оба направления обмена)
+    friend_bonus = FRIEND_BOOST если B — друг A (UserProfile.friends),
+                   порядок величины — между mutual и остальными весами:
+                   друг обгоняет не-друга с большей rating, но дополнительный
+                   mutual-навык всё равно важнее дружбы
     avg_rating   = UserProfile.avg_rating кандидата B (0 если отзывов нет)
     karma_debt   = User.karma_debt кандидата B (бонус тем, кому надо отдать долг)
     level_bonus  = сумма по skills из they_teach_me бонуса/штрафа за разницу уровней
@@ -39,6 +43,7 @@ LEVEL_VALUES = {
 }
 
 MUTUAL_WEIGHT = 10000
+FRIEND_BOOST = 5000  # между MUTUAL_WEIGHT (10000) и AVG_RATING_WEIGHT (1000)
 AVG_RATING_WEIGHT = 1000
 KARMA_DEBT_WEIGHT = 100
 ACTIVITY_BONUS = 10
@@ -107,9 +112,13 @@ def find_students(teach_skill_ids, exclude_user):
     return students
 
 
-def calculate_match_score(they_teach_me, i_teach_them, learn_levels, candidate, now):
+def calculate_match_score(
+    they_teach_me, i_teach_them, learn_levels, candidate, now, friend_profile_ids
+):
     """Score для одного кандидата по формуле из модуля docstring."""
     mutual = len(they_teach_me) + len(i_teach_them)
+
+    friend_bonus = FRIEND_BOOST if candidate.profile.pk in friend_profile_ids else 0
 
     level_bonus = 0
     for skill_id, mentor_level in they_teach_me.items():
@@ -131,6 +140,7 @@ def calculate_match_score(they_teach_me, i_teach_them, learn_levels, candidate, 
         avg_rating = 0
     return (
         mutual * MUTUAL_WEIGHT
+        + friend_bonus
         + avg_rating * AVG_RATING_WEIGHT
         + candidate.karma_debt * KARMA_DEBT_WEIGHT
         + level_bonus
@@ -138,12 +148,13 @@ def calculate_match_score(they_teach_me, i_teach_them, learn_levels, candidate, 
     )
 
 
-def build_match(candidate, they_teach_me, i_teach_them, skills_map, score):
+def build_match(candidate, they_teach_me, i_teach_them, skills_map, score, is_friend):
     """Построить dict ответа для одного мэтча."""
     return {
         "user": {"id": candidate.pk, "email": candidate.email},
         "score": score,
         "mutual": len(they_teach_me) + len(i_teach_them),
+        "is_friend": is_friend,
         "they_teach_me": [
             skills_map[sid] for sid in they_teach_me if sid in skills_map
         ],
@@ -165,6 +176,9 @@ def get_matches_for_user(user):
         return []
 
     students = find_students(teach_ids, user)
+
+    # Друзья user'a (один запрос; сравнение по pk профиля кандидата).
+    friend_profile_ids = set(user.profile.friends.values_list("pk", flat=True))
 
     candidates = {
         u.pk: u
@@ -196,13 +210,21 @@ def get_matches_for_user(user):
         if candidate is None:
             continue  # неактивный/заблокирован
         i_teach_them = students.get(cand_id, set())
+        is_friend = candidate.profile.pk in friend_profile_ids
         score = calculate_match_score(
-            they_teach_me, i_teach_them, learn_levels, candidate, now
+            they_teach_me,
+            i_teach_them,
+            learn_levels,
+            candidate,
+            now,
+            friend_profile_ids,
         )
         if score < MIN_MATCH_SCORE:
             continue  # совсем слабый мэтч — не показываем
         matches.append(
-            build_match(candidate, they_teach_me, i_teach_them, skills_map, score)
+            build_match(
+                candidate, they_teach_me, i_teach_them, skills_map, score, is_friend
+            )
         )
 
     matches.sort(key=lambda m: m["score"], reverse=True)
