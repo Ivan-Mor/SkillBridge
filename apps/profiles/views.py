@@ -1,4 +1,5 @@
 from django.db import IntegrityError, models, transaction
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -77,6 +78,16 @@ class FriendViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             .distinct()
         )
 
+    @extend_schema(summary="Список друзей текущего пользователя")
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)
+
+    @extend_schema(
+        summary="Удалить друга",
+        description="Удаляет дружбу в обе стороны. 404 — не в друзьях.",
+        request=None,
+        responses={204: None},
+    )
     def destroy(self, request, *args, **kwargs):
         friend_profile = self.get_object()
         current_profile = request.user.profile
@@ -100,6 +111,21 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
             models.Q(from_user=user) | models.Q(to_user=user)
         ).select_related("from_user", "to_user")
 
+    @extend_schema(
+        summary="Список заявок в друзья",
+        description=(
+            "Заявки текущего пользователя (входящие и исходящие). "
+            "Без direction — все; некорректное значение — 400."
+        ),
+        parameters=[
+            OpenApiParameter(
+                "direction",
+                enum=FriendRequestDirection.values,
+                description="Входящие (incoming) или исходящие (outgoing).",
+            ),
+        ],
+        responses=FriendRequestSerializer(many=True),
+    )
     def list(self, request):
         direction = request.query_params.get("direction")
 
@@ -123,6 +149,17 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
 
         return Response(serializer.data)
 
+    @extend_schema(
+        summary="Отправить заявку в друзья",
+        description=(
+            "Создаёт PENDING-заявку. Уже существующему другу (400), "
+            "заблокированному пользователю (400), самому себе (400). "
+            "Если встречная заявка уже ожидает — она принимается, "
+            "пользователи становятся друзьями (201)."
+        ),
+        request=FriendRequestSerializer,
+        responses={201: FriendRequestSerializer},
+    )
     @transaction.atomic
     def create(self, request):
         serializer = self.get_serializer(data=request.data)
@@ -189,6 +226,15 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
             status=status.HTTP_201_CREATED,
         )
 
+    @extend_schema(
+        summary="Принять заявку",
+        description=(
+            "Только получатель (иначе 403) и только PENDING-заявку "
+            "(иначе 400). Создаёт дружбу в обе стороны."
+        ),
+        request=None,
+        responses={200: FriendRequestSerializer},
+    )
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def accept(self, request, pk=None):
@@ -223,6 +269,12 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
 
         return Response(self.get_serializer(friend_request).data)
 
+    @extend_schema(
+        summary="Отклонить заявку",
+        description="Только получатель (403) и только PENDING (400).",
+        request=None,
+        responses={200: FriendRequestSerializer},
+    )
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def decline(self, request, pk=None):
@@ -249,6 +301,12 @@ class FriendRequestViewSet(viewsets.GenericViewSet):
 
         return Response(self.get_serializer(friend_request).data)
 
+    @extend_schema(
+        summary="Отменить свою заявку",
+        description="Только отправитель (403) и только PENDING (400).",
+        request=None,
+        responses={200: FriendRequestSerializer},
+    )
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def cancel(self, request, pk=None):

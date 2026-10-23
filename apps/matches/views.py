@@ -1,6 +1,7 @@
 import logging
 
 from django.core.cache import cache
+from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -22,6 +23,13 @@ class MatchListView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary="Мэтчи текущего пользователя",
+        description=(
+            "Скоринг: взаимные навыки + буст FRIEND_BOOST для друзей (is_friend=true)."
+        ),
+        responses=MatchSerializer(many=True),
+    )
     def get(self, request):
         user = request.user
         cache_key = matches_cache_key(user.pk)

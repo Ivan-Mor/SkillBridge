@@ -6,7 +6,10 @@ from .models import Skill
 class SkillFilter(django_filters.FilterSet):
     """Фильтр каталога: ?category=PROGRAMMING (или список через запятую)."""
 
-    category = django_filters.CharFilter(method="filter_category")
+    category = django_filters.CharFilter(
+        method="filter_category",
+        help_text="Slug категории; несколько — через запятую (PROGRAMMING,DESIGN).",
+    )
 
     class Meta:
         model = Skill

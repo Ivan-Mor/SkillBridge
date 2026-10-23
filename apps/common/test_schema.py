@@ -12,6 +12,10 @@ REQUIRED_PATHS = [
     "/api/auth/register/",
     "/api/auth/me/",
     "/api/skills/",
+    "/api/friends/",
+    "/api/friends/requests/",
+    "/api/skill-requests/moderation/",
+    "/api/matches/",
 ]
 
 # Публичные: Authorization-заголовок не нужен → jwtAuth в security быть не должно.
@@ -55,6 +59,17 @@ def test_openapi_schema_contains_core_endpoints(api_client):
     documented = resp.data["paths"].keys()
     missing = [p for p in REQUIRED_PATHS if p not in documented]
     assert not missing, f"нет в схеме: {missing}"
+
+
+@pytest.mark.django_db
+def test_matches_schema_includes_friend_fields(api_client):
+    """MatchSerializer — не модельный: без явного responses в
+    @extend_schema схема ответа /api/matches/ пустеет. Фиксируем
+    is_friend и categories (список) в контракте."""
+    resp = api_client.get(URL_SCHEMA)
+    schemas = resp.data["components"]["schemas"]
+    assert "is_friend" in schemas["Match"]["properties"]
+    assert "categories" in schemas["SkillBrief"]["properties"]
 
 
 @pytest.mark.django_db

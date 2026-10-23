@@ -2,6 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -35,7 +36,8 @@ class SkillViewSet(ReadOnlyModelViewSet):
     """
     Read-only справочник навыков: list/retrieve.
 
-    Фильтр: ?category=PROGRAMMING (несколько — через запятую).
+    Фильтр: ?category=SLUG категории (slug, например PROGRAMMING;
+    несколько — через запятую: ?category=PROGRAMMING,DESIGN).
     Поиск: ?search=python (по title/description).
     """
 
@@ -95,6 +97,10 @@ class SkillRequestViewSet(
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
+    @extend_schema(
+        summary="Очередь модерации: PENDING-заявки",
+        description="Все ожидающие заявки (модератор/админ). Пагинировано.",
+    )
     @action(detail=False, methods=["get"], url_path="moderation")
     def moderation(self, request):
         queryset = self.get_queryset()
@@ -108,6 +114,15 @@ class SkillRequestViewSet(
         serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
 
+    @extend_schema(
+        summary="Одобрить заявку",
+        description=(
+            'Только из PENDING (иначе 400 {"status": ...}). Создаёт/переиспользует '
+            "скилл и категорию, возвращает пустое тело 200."
+        ),
+        request=None,
+        responses={200: None},
+    )
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def approve(self, request, pk=None):
@@ -140,6 +155,12 @@ class SkillRequestViewSet(
         skill_request.save(update_fields=["status", "reviewed_by", "reviewed_at"])
         return Response(status=status.HTTP_200_OK)
 
+    @extend_schema(
+        summary="Отклонить заявку",
+        description='Только из PENDING (иначе 400 {"status": ...}). Пустое тело 200.',
+        request=None,
+        responses={200: None},
+    )
     @action(detail=True, methods=["post"])
     @transaction.atomic
     def reject(self, request, pk=None):
