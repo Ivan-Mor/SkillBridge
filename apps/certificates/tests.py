@@ -45,6 +45,16 @@ class CertificateAPITest(APITestCase):
             content_type="image/png",
         )
 
+    def _png(self, name="upload.png", size=(100, 100), color="red"):
+        """Свежий PNG (метод переиспользовал self.image — стрим пуст)."""
+        buffer = BytesIO()
+        Image.new("RGB", size, color=color).save(buffer, format="PNG")
+        return SimpleUploadedFile(
+            name,
+            buffer.getvalue(),
+            content_type="image/png",
+        )
+
     def test_user_cannot_verify_certificate(self):
         """
         Обычный пользователь не может подтвердить сертификат.
@@ -282,7 +292,63 @@ class CertificateAPITest(APITestCase):
             "/api/certificates/",
             {
                 "skill": self.skill.id,
-                "file": self.image,
+                "file": self._png("duplicate.png"),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn("skill", response.data)
+
+    def test_create_certificate_file_too_large_returns_400(self):
+        """Лимит 5 МБ проверяется до сохранения в S3."""
+        self.client.force_authenticate(self.user)
+
+        # PNG 2500x2500 со случайным шумом стабильно весит >5 МБ.
+        import io
+        import random
+
+        rng = random.Random(42)
+        noisy = Image.frombytes(
+            "RGB",
+            (2500, 2500),
+            rng.randbytes(2500 * 2500 * 3),
+        )
+        buffer = io.BytesIO()
+        noisy.save(buffer, format="PNG")
+        assert buffer.getbuffer().nbytes > 5 * 1024 * 1024
+
+        response = self.client.post(
+            "/api/certificates/",
+            {
+                "skill": self.skill.id,
+                "file": SimpleUploadedFile(
+                    "huge.png",
+                    buffer.getvalue(),
+                    content_type="image/png",
+                ),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn("file", response.data)
+
+    def test_create_certificate_pixel_bomb_returns_400(self):
+        """Маленький по байтам, но огромный по мегапикселям файл → 400, не 500."""
+        self.client.force_authenticate(self.user)
+
+        response = self.client.post(
+            "/api/certificates/",
+            {
+                "skill": self.skill.id,
+                "file": self._png("bomb.png", size=(5000, 5000), color="white"),
             },
             format="multipart",
         )
