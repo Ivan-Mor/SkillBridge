@@ -20,8 +20,10 @@ from .serializers import SkillRequestSerializer, SkillSerializer
 
 
 def _category_slug(text):
-    """Slug категории из свободного текста заявки: «Web Dev» -> WEB-DEV."""
-    return slugify(text.strip()).upper() or "OTHER"
+    """Slug категории из свободного текста заявки: «Web Dev» -> WEB-DEV,
+    «Дизайн» -> ДИЗАЙН (allow_unicode: иначе весь кириллический ввод
+    склеивался в OTHER)."""
+    return slugify(text.strip(), allow_unicode=True).upper() or "OTHER"
 
 
 def _require_pending(skill_request):

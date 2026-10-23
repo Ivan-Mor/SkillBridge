@@ -7,7 +7,14 @@ class Category(models.Model):
     """Категория навыка: справочник, пополняется при approve заявок."""
 
     title = models.CharField("Название", max_length=100)
-    slug = models.SlugField("Код", max_length=100, unique=True)
+    # allow_unicode: платформа ру-язычная — «Дизайн» не должен схлопываться
+    # в OTHER вместе с «Математикой».
+    slug = models.SlugField(
+        "Код",
+        max_length=100,
+        unique=True,
+        allow_unicode=True,
+    )
 
     class Meta:
         ordering = ["title"]
