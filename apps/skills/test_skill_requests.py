@@ -149,7 +149,7 @@ def test_moderator_approve_creates_skill(api_client, user, moderator):
 
 
 @pytest.mark.django_db
-def test_approve_idempotent_does_not_duplicate_skill(api_client, user, moderator):
+def test_second_approve_returns_400(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
@@ -158,8 +158,76 @@ def test_approve_idempotent_does_not_duplicate_skill(api_client, user, moderator
     api_client.force_authenticate(user=moderator)
     url = reverse("skill-request-approve", args=[skill_request.pk])
     assert api_client.post(url).status_code == 200
-    assert api_client.post(url).status_code == 200
+
+    resp = api_client.post(url)
+
+    assert resp.status_code == 400
+    assert "status" in resp.data
     assert Skill.objects.filter(title__iexact="Docker").count() == 1
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.APPROVED
+
+
+@pytest.mark.django_db
+def test_approve_after_reject_returns_400(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category=Skill.Category.PROGRAMMING,
+        status=SkillRequest.Status.REJECTED,
+    )
+    api_client.force_authenticate(user=moderator)
+
+    resp = api_client.post(reverse("skill-request-approve", args=[skill_request.pk]))
+
+    assert resp.status_code == 400
+    assert "status" in resp.data
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.REJECTED
+    assert not Skill.objects.filter(title__iexact="Docker").exists()
+
+
+@pytest.mark.django_db
+def test_reject_after_approve_returns_400(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category=Skill.Category.PROGRAMMING,
+    )
+    api_client.force_authenticate(user=moderator)
+    approve_url = reverse("skill-request-approve", args=[skill_request.pk])
+    assert api_client.post(approve_url).status_code == 200
+
+    resp = api_client.post(reverse("skill-request-reject", args=[skill_request.pk]))
+
+    assert resp.status_code == 400
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.APPROVED
+    # Скилл остаётся в каталоге — рассинхрона между статусом и каталогом нет.
+    assert Skill.objects.filter(title__iexact="Docker").count() == 1
+
+
+@pytest.mark.django_db
+def test_second_reject_returns_400(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category=Skill.Category.PROGRAMMING,
+    )
+    api_client.force_authenticate(user=moderator)
+    url = reverse("skill-request-reject", args=[skill_request.pk])
+    assert api_client.post(url).status_code == 200
+
+    resp = api_client.post(url)
+
+    assert resp.status_code == 400
+    assert "status" in resp.data
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.REJECTED
 
 
 @pytest.mark.django_db
