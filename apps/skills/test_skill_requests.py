@@ -3,7 +3,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from skills.models import Skill, SkillRequest
+from skills.models import Category, Skill, SkillRequest
 
 URL_LIST = reverse("skill-request-list")
 PASSWORD = "StrongPassword123!"
@@ -482,3 +482,61 @@ def test_moderation_queue_filter_by_category(
     assert resp.status_code == 200
     assert resp.data["count"] == 1
     assert resp.data["results"][0]["title"] == "Docker"
+
+
+@pytest.mark.django_db
+def test_approve_cyrillic_categories_get_distinct_slugs(api_client, user, moderator):
+    # Кириллица раньше склеивалась: slugify резал не-ASCII, и «Дизайн»
+    # с «Математикой» превращались в одну категорию OTHER.
+    design = SkillRequest.objects.create(
+        user=user,
+        title="Figma",
+        category="Дизайн",
+    )
+    math_req = SkillRequest.objects.create(
+        user=user,
+        title="Теория вероятностей",
+        category="Математика",
+    )
+    api_client.force_authenticate(user=moderator)
+
+    assert (
+        api_client.post(reverse("skill-request-approve", args=[design.pk])).status_code
+        == 200
+    )
+    assert (
+        api_client.post(
+            reverse("skill-request-approve", args=[math_req.pk])
+        ).status_code
+        == 200
+    )
+
+    slugs = set(
+        Category.objects.values_list("slug", flat=True).filter(
+            slug__in=["ДИЗАЙН", "МАТЕМАТИКА"]
+        )
+    )
+    assert slugs == {"ДИЗАЙН", "МАТЕМАТИКА"}
+    assert "ДИЗАЙН" != "МАТЕМАТИКА"
+
+    figma = Skill.objects.get(title="Figma")
+    assert list(figma.categories.values_list("slug", flat=True)) == ["ДИЗАЙН"]
+
+
+@pytest.mark.django_db
+def test_approve_latin_category_slug_still_works(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Kubernetes",
+        category="Web Dev",
+    )
+    api_client.force_authenticate(user=moderator)
+
+    assert (
+        api_client.post(
+            reverse("skill-request-approve", args=[skill_request.pk])
+        ).status_code
+        == 200
+    )
+
+    assert Category.objects.filter(slug="WEB-DEV").exists()
