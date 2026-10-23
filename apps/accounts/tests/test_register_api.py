@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
@@ -55,14 +57,30 @@ def test_register_creates_inactive_user_and_sends_email(api_client):
 
 
 @pytest.mark.django_db
-def test_register_duplicate_email_400(api_client):
-    User.objects.create_user(email=EMAIL, password=PASSWORD)
-    resp = api_client.post(
-        URL_REGISTER,
-        {"email": EMAIL, "password": PASSWORD, "password2": PASSWORD},
-        format="json",
+def test_register_duplicate_email_400(api_client, settings):
+    settings.CAPTCHA_ENABLED = True
+    email = "duplicate@example.com"
+
+    User.objects.create_user(
+        email=email,
+        password=PASSWORD,
     )
+
+    with patch("accounts.serializers.CaptchaService.verify") as verify:
+        resp = api_client.post(
+            URL_REGISTER,
+            {
+                "email": email,
+                "password": PASSWORD,
+                "password2": PASSWORD,
+                "captcha_token": "valid-token",
+            },
+            format="json",
+        )
+
     assert resp.status_code == 400
+    assert "email" in resp.data
+    verify.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -85,6 +103,91 @@ def test_register_weak_password_400(api_client):
         format="json",
     )
     assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_register_captcha_disabled_passes(api_client, settings):
+    settings.CAPTCHA_ENABLED = False
+
+    with patch("accounts.serializers.CaptchaService.verify") as verify:
+        resp = api_client.post(
+            URL_REGISTER,
+            {
+                "email": "captcha-off@example.com",
+                "password": PASSWORD,
+                "password2": PASSWORD,
+            },
+            format="json",
+        )
+
+    assert resp.status_code == 201
+    verify.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_register_captcha_enabled_without_token_400(api_client, settings):
+    settings.CAPTCHA_ENABLED = True
+
+    resp = api_client.post(
+        URL_REGISTER,
+        {
+            "email": "captcha-missing@example.com",
+            "password": PASSWORD,
+            "password2": PASSWORD,
+        },
+        format="json",
+    )
+
+    assert resp.status_code == 400
+    assert "captcha_token" in resp.data
+
+
+@pytest.mark.django_db
+def test_register_captcha_invalid_token_400(api_client, settings):
+    settings.CAPTCHA_ENABLED = True
+
+    with patch(
+        "accounts.serializers.CaptchaService.verify",
+        return_value=False,
+    ) as verify:
+        resp = api_client.post(
+            URL_REGISTER,
+            {
+                "email": "captcha-invalid@example.com",
+                "password": PASSWORD,
+                "password2": PASSWORD,
+                "captcha_token": "invalid-token",
+            },
+            format="json",
+        )
+
+    assert resp.status_code == 400
+    assert "captcha_token" in resp.data
+    verify.assert_called_once_with("invalid-token", ip="127.0.0.1")
+
+
+@pytest.mark.django_db
+def test_register_captcha_valid_token_201(api_client, settings):
+    settings.CAPTCHA_ENABLED = True
+
+    with patch(
+        "accounts.serializers.CaptchaService.verify",
+        return_value=True,
+    ) as verify:
+        resp = api_client.post(
+            URL_REGISTER,
+            {
+                "email": "captcha-valid@example.com",
+                "password": PASSWORD,
+                "password2": PASSWORD,
+                "captcha_token": "valid-token",
+            },
+            format="json",
+        )
+
+    assert resp.status_code == 201
+    assert resp.data["email"] == "captcha-valid@example.com"
+    verify.assert_called_once_with("valid-token", ip="127.0.0.1")
 
 
 # --- Activate ---

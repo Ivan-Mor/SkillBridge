@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
@@ -14,7 +15,7 @@ from rest_framework_simplejwt.serializers import (
 )
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounts.services import BlacklistService
+from accounts.services import BlacklistService, CaptchaService
 
 User = get_user_model()
 
@@ -84,10 +85,16 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     password = serializers.CharField(write_only=True, required=True)
     password2 = serializers.CharField(write_only=True, required=True)
+    captcha_token = serializers.CharField(
+        write_only=True,
+        required=False,
+        max_length=2048,
+        trim_whitespace=False,
+    )
 
     class Meta:
         model = User
-        fields = ("email", "password", "password2")
+        fields = ("email", "password", "password2", "captcha_token")
 
     def validate_email(self, value):
         # Case-insensitive проверка уникальности (модельная unique — case-sensitive).
@@ -109,10 +116,28 @@ class RegisterSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         if attrs["password"] != attrs["password2"]:
             raise serializers.ValidationError({"password2": "Пароли не совпадают."})
+
+        if settings.CAPTCHA_ENABLED:
+            captcha_token = attrs.get("captcha_token")
+            if not captcha_token:
+                raise serializers.ValidationError(
+                    {"captcha_token": "CAPTCHA обязательна."}
+                )
+
+            request = self.context.get("request")
+            ip = request.META.get("REMOTE_ADDR") if request else None
+
+            if not CaptchaService.verify(captcha_token, ip=ip):
+                raise serializers.ValidationError(
+                    {"captcha_token": "Невалидная CAPTCHA."}
+                )
+
         return attrs
 
     def create(self, validated_data):
-        validated_data.pop("password2")
+        validated_data.pop("password2")  # поле только для валидации
+        validated_data.pop("captcha_token", None)
+
         return User.objects.create_user(
             email=validated_data["email"],
             password=validated_data["password"],

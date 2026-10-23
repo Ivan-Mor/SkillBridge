@@ -1,9 +1,16 @@
+import http.client
+import json
+import logging
 import time
+from urllib import request
+from urllib.parse import urlencode
 
+from django.conf import settings
 from django.core.cache import cache
 from rest_framework_simplejwt.tokens import UntypedToken
 
 BLACKLIST_PREFIX = "jwt:blacklist"
+logger = logging.getLogger(__name__)
 
 
 class BlacklistService:
@@ -42,3 +49,55 @@ class BlacklistService:
     def contains(jti: str) -> bool:
         """В blacklist ли jti."""
         return cache.get(BlacklistService._key(jti)) is not None
+
+
+class CaptchaService:
+    """Проверяет токен Yandex SmartCaptcha через серверный API."""
+
+    VERIFY_URL = "https://smartcaptcha.cloud.yandex.ru/validate"
+    TIMEOUT = 2
+
+    @staticmethod
+    def verify(token: str, ip: str | None = None) -> bool:
+        """
+        Проверяет CAPTCHA-токен на стороне Yandex.
+
+        Возвращает True только если Yandex подтвердил токен.
+        При ошибке сети/API возвращает False.
+        """
+        if not settings.CAPTCHA_ENABLED:
+            return True
+
+        if not settings.CAPTCHA_SECRET_KEY:
+            logger.error(
+                "SmartCaptcha verification is enabled, but the secret key is empty"
+            )
+            return False
+
+        params = {
+            "secret": settings.CAPTCHA_SECRET_KEY,
+            "token": token,
+        }
+        if ip:
+            params["ip"] = ip
+
+        payload = urlencode(params).encode("utf-8")
+        req = request.Request(
+            CaptchaService.VERIFY_URL,
+            data=payload,
+            method="POST",
+        )
+
+        try:
+            with request.urlopen(req, timeout=CaptchaService.TIMEOUT) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except (
+            OSError,
+            http.client.HTTPException,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+        ):
+            logger.exception("SmartCaptcha verify failed")
+            return False
+
+        return isinstance(data, dict) and data.get("status") == "ok"
