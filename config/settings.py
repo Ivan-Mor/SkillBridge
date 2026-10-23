@@ -369,7 +369,10 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
-if env.bool("USE_S3", default=False):
+# Отдельный атрибут (не только ветка if): certificates.storages выбирает
+# хранилище сертификатов по settings.USE_S3.
+USE_S3 = env.bool("USE_S3", default=False)
+if USE_S3:
     # Именно AWS_S3_ENDPOINT_URL читает django-storages; AWS_ENDPOINT_URL
     # раньше работал случайно — его подхватывал boto3 из os.environ.
     # http://minio:9000 (dev) | https://storage.yandexcloud.net (prod)

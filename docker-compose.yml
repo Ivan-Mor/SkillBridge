@@ -65,11 +65,14 @@ services:
     depends_on:
       minio:
         condition: service_healthy
+    # Публичное чтение — только аватары; сертификаты приватны
+    # (URL подписывается на стороне Django, см. certificates/storages.py).
     entrypoint: >
       sh -c "
       mc alias set myminio http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD} &&
       mc mb --ignore-existing myminio/skillbridge &&
-      mc anonymous set download myminio/skillbridge
+      mc anonymous set none myminio/skillbridge &&
+      mc anonymous set download myminio/skillbridge/avatars
       "
 
   web:

@@ -809,3 +809,25 @@ class CertificateAPITest(APITestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST,
         )
+
+
+class PrivateStorageTest(APITestCase):
+    """Сертификаты уходят в приватное хранилище с подписанными URL."""
+
+    def test_private_media_storage_selects_s3_when_enabled(self):
+        from django.test import override_settings
+
+        from .storages import PrivateS3Storage, private_media_storage
+
+        # Без S3 (dev без docker, тесты) — файловая система.
+        with override_settings(USE_S3=False):
+            storage = private_media_storage()
+            self.assertNotIsInstance(storage, PrivateS3Storage)
+
+        # При USE_S3 — приватный S3: подписи включены, несмотря на
+        # глобальный AWS_QUERYSTRING_AUTH=False (публичные аватары).
+        with override_settings(USE_S3=True):
+            storage = private_media_storage()
+            self.assertIsInstance(storage, PrivateS3Storage)
+            self.assertTrue(storage.querystring_auth)
+            self.assertEqual(storage.querystring_expire, 3600)
