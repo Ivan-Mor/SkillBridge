@@ -22,5 +22,6 @@ class MatchSerializer(serializers.Serializer):
     user = UserBriefSerializer(read_only=True)
     score = serializers.IntegerField(read_only=True)
     mutual = serializers.IntegerField(read_only=True)
+    is_friend = serializers.BooleanField(read_only=True)
     they_teach_me = SkillBriefSerializer(many=True, read_only=True)
     i_teach_them = SkillBriefSerializer(many=True, read_only=True)
