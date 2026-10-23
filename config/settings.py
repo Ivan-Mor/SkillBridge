@@ -370,9 +370,13 @@ STORAGES = {
     },
 }
 if env.bool("USE_S3", default=False):
-    AWS_ENDPOINT_URL = env.str(
-        "AWS_ENDPOINT_URL"
-    )  # http://minio:9000 (dev) | https://storage.yandexcloud.net (prod)
+    # Именно AWS_S3_ENDPOINT_URL читает django-storages; AWS_ENDPOINT_URL
+    # раньше работал случайно — его подхватывал boto3 из os.environ.
+    # http://minio:9000 (dev) | https://storage.yandexcloud.net (prod)
+    AWS_S3_ENDPOINT_URL = env.str(
+        "AWS_S3_ENDPOINT_URL",
+        default=env.str("AWS_ENDPOINT_URL", default=""),
+    )
     AWS_ACCESS_KEY_ID = env.str("AWS_ACCESS_KEY_ID")
     AWS_SECRET_ACCESS_KEY = env.str("AWS_SECRET_ACCESS_KEY")
     AWS_STORAGE_BUCKET_NAME = env.str("AWS_STORAGE_BUCKET_NAME", default="skillbridge")
