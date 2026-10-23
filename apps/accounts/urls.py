@@ -1,11 +1,10 @@
 from django.urls import path
-from rest_framework_simplejwt.views import (
-    TokenVerifyView,
-)
 
 from accounts.views import (
     ActivateView,
     BlacklistTokenRefreshView,
+    GitHubLoginView,
+    GoogleLoginView,
     LoginView,
     LogoutView,
     MeView,
@@ -13,11 +12,14 @@ from accounts.views import (
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RegisterView,
+    VerifyTokenView,
 )
 
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="register"),
     path("activate/", ActivateView.as_view(), name="activate"),
+    path("google/", GoogleLoginView.as_view(), name="google_login"),
+    path("github/", GitHubLoginView.as_view(), name="github_login"),
     path(
         "password/reset/",
         PasswordResetRequestView.as_view(),
@@ -35,7 +37,7 @@ urlpatterns = [
     ),
     path("login/", LoginView.as_view(), name="token_obtain_pair"),
     path("refresh/", BlacklistTokenRefreshView.as_view(), name="token_refresh"),
-    path("verify/", TokenVerifyView.as_view(), name="token_verify"),
+    path("verify/", VerifyTokenView.as_view(), name="token_verify"),
     path("me/", MeView.as_view(), name="me"),
     path("logout/", LogoutView.as_view(), name="logout"),
 ]
