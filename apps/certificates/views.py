@@ -1,7 +1,9 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -58,7 +60,15 @@ class CertificateViewSet(viewsets.ModelViewSet):
         ).prefetch_related("skill__categories")
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        # Гонка дублей (user, skill): exists()-проверка в validate не
+        # атомарна — второй конкурентный POST ловит констрейнт → 500.
+        try:
+            with transaction.atomic():
+                serializer.save(user=self.request.user)
+        except IntegrityError as error:
+            raise ValidationError(
+                {"skill": "У вас уже есть сертификат для этого навыка."}
+            ) from error
 
     def get_permissions(self):
         if self.action in ["list", "create"]:
