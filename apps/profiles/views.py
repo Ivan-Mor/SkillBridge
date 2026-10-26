@@ -1,10 +1,12 @@
 from django.db import IntegrityError, models, transaction
+from django.db.models import Prefetch
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from certificates.models import Certificate
 from certificates.permissions import IsOwner
 
 from .models import FriendRequest, FriendRequestDirection, UserProfile, UserSkill
@@ -39,7 +41,21 @@ class UserProfileViewSet(
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        return UserProfile.objects.select_related("user").all()
+        # Prefetch verified-сертификатов: поле certificates сериализатора
+        # читает их без доп. запросов (иначе N+1 на list).
+        return (
+            UserProfile.objects.select_related("user")
+            .prefetch_related(
+                Prefetch(
+                    "user__certificates",
+                    queryset=Certificate.objects.filter(is_verified=True)
+                    .select_related("skill")
+                    .order_by("-created_at"),
+                    to_attr="verified_certificates",
+                )
+            )
+            .all()
+        )
 
     def get_permissions(self):
         if self.action in ("update", "partial_update"):

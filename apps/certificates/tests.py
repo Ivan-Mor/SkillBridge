@@ -1,6 +1,8 @@
+from datetime import timedelta
 from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -831,3 +833,118 @@ class PrivateStorageTest(APITestCase):
             self.assertIsInstance(storage, PrivateS3Storage)
             self.assertTrue(storage.querystring_auth)
             self.assertEqual(storage.querystring_expire, 3600)
+
+
+class CertificatePendingQueueTest(APITestCase):
+    """GET /api/certificates/pending/ — очередь модерации."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="user@test.com",
+            password="password123",
+        )
+
+        self.other_user = User.objects.create_user(
+            email="other@test.com",
+            password="password123",
+        )
+
+        self.moderator = User.objects.create_user(
+            email="moderator@test.com",
+            password="password123",
+            role=User.Role.MODERATOR,
+        )
+
+        self.admin = User.objects.create_user(
+            email="admin@test.com",
+            password="password123",
+            role=User.Role.ADMIN,
+        )
+
+        self.skill = Skill.objects.create(
+            title="Python",
+        )
+
+    def _certificate(self, user, **kwargs):
+        buffer = BytesIO()
+        Image.new("RGB", (100, 100), color="red").save(buffer, format="PNG")
+        return Certificate.objects.create(
+            user=user,
+            skill=self.skill,
+            file=SimpleUploadedFile(
+                "certificate.png",
+                buffer.getvalue(),
+                content_type="image/png",
+            ),
+            **kwargs,
+        )
+
+    def test_pending_requires_authentication(self):
+        """
+        Очередь недоступна без авторизации.
+        """
+        response = self.client.get("/api/certificates/pending/")
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_pending_forbidden_for_regular_user(self):
+        """
+        Обычному пользователю очередь недоступна (403).
+        """
+        self._certificate(self.user)
+
+        self.client.force_authenticate(self.user)
+
+        response = self.client.get("/api/certificates/pending/")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_pending_returns_unverified_of_all_users_oldest_first(self):
+        """
+        Модератор видит только неверифицированные сертификаты
+        всех пользователей, старые сверху.
+        """
+        old = self._certificate(self.user)
+        verified = self._certificate(
+            self.moderator,
+            is_verified=True,
+            verified_by=self.admin,
+            verified_at=timezone.now(),
+        )
+        fresh = self._certificate(self.other_user)
+
+        # auto_now_add не даёт задать created_at при create — сдвигаем update'ом.
+        now = timezone.now()
+        Certificate.objects.filter(pk=old.pk).update(
+            created_at=now - timedelta(hours=1),
+        )
+        Certificate.objects.filter(pk=fresh.pk).update(
+            created_at=now - timedelta(minutes=5),
+        )
+
+        self.client.force_authenticate(self.moderator)
+
+        response = self.client.get("/api/certificates/pending/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(
+            [item["id"] for item in response.data["results"]],
+            [old.id, fresh.id],
+        )
+        self.assertNotIn(verified.id, [item["id"] for item in response.data["results"]])
+
+    def test_pending_allowed_for_admin(self):
+        """
+        Администратор тоже видит очередь.
+        """
+        certificate = self._certificate(self.user)
+
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.get("/api/certificates/pending/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 1)
+        self.assertEqual(response.data["results"][0]["user"], certificate.user.email)
+        self.assertFalse(response.data["results"][0]["is_verified"])
