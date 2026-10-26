@@ -83,7 +83,7 @@ class CertificateViewSet(viewsets.ModelViewSet):
         elif self.action == "destroy":
             permission_classes = [IsAuthenticated]
 
-        elif self.action in ["verify", "reject"]:
+        elif self.action in ["verify", "reject", "pending"]:
             permission_classes = [IsAuthenticated, IsModerator]
 
         else:
@@ -131,4 +131,29 @@ class CertificateViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(certificate)
 
+        return Response(serializer.data)
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="pending",
+        permission_classes=[IsAuthenticated, IsModerator],
+    )
+    def pending(self, request):
+        """Очередь модерации: неверифицированные сертификаты всех
+        пользователей, старые сверху."""
+        queryset = (
+            Certificate.objects.filter(is_verified=False)
+            .select_related("user", "skill", "verified_by")
+            .prefetch_related("skill__categories")
+            .order_by("created_at", "pk")
+        )
+
+        page = self.paginate_queryset(queryset)
+
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)

@@ -3,12 +3,26 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
+from certificates.models import Certificate
+
 from .models import FriendRequest, UserProfile, UserSkill
+
+
+class ProfileCertificateSerializer(serializers.ModelSerializer):
+    """Verified-сертификат в блоке профиля (подтверждение компетенции)."""
+
+    skill_title = serializers.CharField(source="skill.title", read_only=True)
+
+    class Meta:
+        model = Certificate
+        fields = ("id", "skill_title", "verified_at", "file")
+        read_only_fields = fields
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="user.email", read_only=True)
     avatar_url = serializers.SerializerMethodField()
+    certificates = serializers.SerializerMethodField()
 
     class Meta:
         model = UserProfile
@@ -22,6 +36,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "friends",
             "avg_rating",
             "reviews_count",
+            "certificates",
         ]
         read_only_fields = [
             "id",
@@ -36,6 +51,16 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if obj.avatar:
             return obj.avatar.url
         return None
+
+    def get_certificates(self, obj) -> list:
+        # Viewset префетчит только verified в to_attr='verified_certificates';
+        # без префетча (например, /api/auth/me/) — прямой запрос, чтобы
+        # неверифицированные не попали в выдачу.
+        verified = getattr(obj, "verified_certificates", None)
+        if verified is None:
+            verified = obj.user.certificates.filter(is_verified=True)
+
+        return ProfileCertificateSerializer(verified, many=True).data
 
 
 class FriendSerializer(serializers.ModelSerializer):
