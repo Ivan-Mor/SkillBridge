@@ -19,7 +19,7 @@ from django.contrib.auth import get_user_model  # noqa: E402
 from rest_framework_simplejwt.tokens import AccessToken  # noqa: E402
 
 from session_logs.models import SessionLog  # noqa: E402
-from skills.models import Skill  # noqa: E402
+from skills.models import Category, Skill  # noqa: E402
 
 
 def main():
@@ -35,10 +35,15 @@ def main():
         password="SmokeTest123!",
     )
 
+    category = Category.objects.create(
+        title=f"WS Smoke Category {suffix}",
+        slug=f"ws-smoke-{suffix}",
+    )
+
     skill = Skill.objects.create(
         title=f"WS Smoke {suffix}",
-        category=Skill.Category.PROGRAMMING,
     )
+    skill.categories.add(category)
 
     session = SessionLog.objects.create(
         mentor=mentor,
