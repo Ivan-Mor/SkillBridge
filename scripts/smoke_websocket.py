@@ -36,8 +36,8 @@ def main():
     )
 
     category = Category.objects.create(
-    title=f"WS Smoke Category {suffix}",
-    slug=f"ws-smoke-{suffix}",
+        title=f"WS Smoke Category {suffix}",
+        slug=f"ws-smoke-{suffix}",
     )
 
     skill = Skill.objects.create(
