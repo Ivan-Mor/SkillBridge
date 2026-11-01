@@ -3,8 +3,8 @@ from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client
 from dj_rest_auth.registration.views import SocialLoginView
 from django.conf import settings
-from drf_spectacular.utils import extend_schema
-from rest_framework import status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -21,6 +21,7 @@ from accounts.serializers import (
     ActivateSerializer,
     BlacklistTokenRefreshSerializer,
     LoginSerializer,
+    MeSerializer,
     PasswordChangeSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
@@ -28,6 +29,7 @@ from accounts.serializers import (
 )
 from accounts.services import BlacklistService
 from accounts.tasks import send_activation_email, send_password_reset_email
+from common.serializers import DetailSerializer
 from profiles.serializers import UserProfileSerializer, UserSkillSerializer
 
 
@@ -40,6 +42,13 @@ class LogoutView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=inline_serializer(
+            name="LogoutRequest",
+            fields={"refresh": serializers.CharField(required=False)},
+        ),
+        responses={200: DetailSerializer},
+    )
     def post(self, request):
         BlacklistService.add(str(request.auth))
 
@@ -62,10 +71,11 @@ class MeView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(responses=MeSerializer)
     def get(self, request):
         user = (
             User.objects.select_related("profile")
-            .prefetch_related("skills__skill")
+            .prefetch_related("skills__skill__categories")
             .get(pk=request.user.pk)
         )
 
@@ -91,6 +101,10 @@ class PasswordChangeView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=PasswordChangeSerializer,
+        responses={200: DetailSerializer},
+    )
     def post(self, request):
         serializer = PasswordChangeSerializer(
             data=request.data,
@@ -159,7 +173,19 @@ class RegisterView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "register"
 
-    @extend_schema(request=RegisterSerializer)
+    @extend_schema(
+        auth=[],
+        request=RegisterSerializer,
+        responses={
+            201: inline_serializer(
+                name="RegisterResponse",
+                fields={
+                    "detail": serializers.CharField(read_only=True),
+                    "email": serializers.EmailField(read_only=True),
+                },
+            ),
+        },
+    )
     def post(self, request):
         serializer = RegisterSerializer(
             data=request.data,
@@ -184,6 +210,11 @@ class ActivateView(APIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        auth=[],
+        request=ActivateSerializer,
+        responses={200: DetailSerializer},
+    )
     def post(self, request):
         serializer = ActivateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -202,6 +233,11 @@ class PasswordResetRequestView(APIView):
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "password_reset"
 
+    @extend_schema(
+        auth=[],
+        request=PasswordResetRequestSerializer,
+        responses={200: DetailSerializer},
+    )
     def post(self, request):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -221,6 +257,11 @@ class PasswordResetConfirmView(APIView):
     authentication_classes: list = []
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        auth=[],
+        request=PasswordResetConfirmSerializer,
+        responses={200: DetailSerializer},
+    )
     def post(self, request):
         serializer = PasswordResetConfirmSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

@@ -6,7 +6,7 @@ class SkillBriefSerializer(serializers.Serializer):
 
     id = serializers.IntegerField(read_only=True)
     title = serializers.CharField(read_only=True)
-    category = serializers.CharField(read_only=True)
+    categories = serializers.ListField(child=serializers.CharField(), read_only=True)
 
 
 class UserBriefSerializer(serializers.Serializer):
@@ -22,5 +22,6 @@ class MatchSerializer(serializers.Serializer):
     user = UserBriefSerializer(read_only=True)
     score = serializers.IntegerField(read_only=True)
     mutual = serializers.IntegerField(read_only=True)
+    is_friend = serializers.BooleanField(read_only=True)
     they_teach_me = SkillBriefSerializer(many=True, read_only=True)
     i_teach_them = SkillBriefSerializer(many=True, read_only=True)

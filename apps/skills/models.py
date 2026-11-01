@@ -3,22 +3,35 @@ from django.db import models
 from django.db.models.functions import Lower
 
 
-class Skill(models.Model):
-    class Category(models.TextChoices):
-        PROGRAMMING = "PROGRAMMING", "Programming"
-        LANGUAGES = "LANGUAGES", "Languages"
-        DESIGN = "DESIGN", "Design"
-        MUSIC = "MUSIC", "Music"
-        BUSINESS = "BUSINESS", "Business"
-        FITNESS = "FITNESS", "Fitness"
-        COOKING = "COOKING", "Cooking"
-        OTHER = "OTHER", "Other"
+class Category(models.Model):
+    """Категория навыка: справочник, пополняется при approve заявок."""
 
+    title = models.CharField("Название", max_length=100)
+    # allow_unicode: платформа ру-язычная — «Дизайн» не должен схлопываться
+    # в OTHER вместе с «Математикой».
+    slug = models.SlugField(
+        "Код",
+        max_length=100,
+        unique=True,
+        allow_unicode=True,
+    )
+
+    class Meta:
+        ordering = ["title"]
+        verbose_name = "Категория"
+        verbose_name_plural = "Категории"
+
+    def __str__(self):
+        return self.slug
+
+
+class Skill(models.Model):
     title = models.CharField(max_length=100, unique=True)
-    category = models.CharField(
-        max_length=50,
-        choices=Category.choices,
-        default=Category.OTHER,
+    categories = models.ManyToManyField(
+        Category,
+        blank=True,
+        related_name="skills",
+        verbose_name="Категории",
     )
     description = models.TextField(blank=True)
 
@@ -27,9 +40,6 @@ class Skill(models.Model):
 
     class Meta:
         ordering = ["title"]
-        indexes = [
-            models.Index(fields=["category"]),
-        ]
 
     def __str__(self):
         return self.title
@@ -48,12 +58,8 @@ class SkillRequest(models.Model):
         verbose_name="Пользователь",
     )
     title = models.CharField(max_length=100, verbose_name="Название")
-    category = models.CharField(
-        max_length=50,
-        choices=Skill.Category.choices,
-        default=Skill.Category.OTHER,
-        verbose_name="Категория",
-    )
+    # Свободный текст: Category создаётся при approve заявки (get_or_create).
+    category = models.CharField(max_length=50, verbose_name="Категория")
     status = models.CharField(
         max_length=10,
         choices=Status.choices,

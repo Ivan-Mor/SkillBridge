@@ -3,7 +3,7 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from accounts.models import User
-from skills.models import Skill, SkillRequest
+from skills.models import Category, Skill, SkillRequest
 
 URL_LIST = reverse("skill-request-list")
 PASSWORD = "StrongPassword123!"
@@ -48,7 +48,7 @@ def authed_client(api_client, user):
 def _create_payload(**overrides):
     data = {
         "title": "Docker",
-        "category": Skill.Category.PROGRAMMING,
+        "category": "PROGRAMMING",
     }
     data.update(overrides)
     return data
@@ -91,7 +91,7 @@ def test_duplicate_pending_title_case_insensitive_400(authed_client):
 
 @pytest.mark.django_db
 def test_create_when_skill_exists_400(authed_client):
-    Skill.objects.create(title="Python", category=Skill.Category.PROGRAMMING)
+    Skill.objects.create(title="Python")
     resp = authed_client.post(
         URL_LIST,
         _create_payload(title="python"),
@@ -106,7 +106,7 @@ def test_create_same_title_after_reject_ok(authed_client, user):
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.REJECTED,
     )
     resp = authed_client.post(URL_LIST, _create_payload(title="Docker"), format="json")
@@ -119,7 +119,7 @@ def test_user_cannot_approve_403(authed_client, user):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     resp = authed_client.post(
         reverse("skill-request-approve", args=[skill_request.pk]),
@@ -135,7 +135,7 @@ def test_moderator_approve_creates_skill(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.post(reverse("skill-request-approve", args=[skill_request.pk]))
@@ -149,29 +149,96 @@ def test_moderator_approve_creates_skill(api_client, user, moderator):
 
 
 @pytest.mark.django_db
-def test_approve_idempotent_does_not_duplicate_skill(api_client, user, moderator):
+def test_second_approve_returns_400(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     url = reverse("skill-request-approve", args=[skill_request.pk])
     assert api_client.post(url).status_code == 200
-    assert api_client.post(url).status_code == 200
+
+    resp = api_client.post(url)
+
+    assert resp.status_code == 400
+    assert "status" in resp.data
     assert Skill.objects.filter(title__iexact="Docker").count() == 1
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.APPROVED
+
+
+@pytest.mark.django_db
+def test_approve_after_reject_returns_400(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category="PROGRAMMING",
+        status=SkillRequest.Status.REJECTED,
+    )
+    api_client.force_authenticate(user=moderator)
+
+    resp = api_client.post(reverse("skill-request-approve", args=[skill_request.pk]))
+
+    assert resp.status_code == 400
+    assert "status" in resp.data
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.REJECTED
+    assert not Skill.objects.filter(title__iexact="Docker").exists()
+
+
+@pytest.mark.django_db
+def test_reject_after_approve_returns_400(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category="PROGRAMMING",
+    )
+    api_client.force_authenticate(user=moderator)
+    approve_url = reverse("skill-request-approve", args=[skill_request.pk])
+    assert api_client.post(approve_url).status_code == 200
+
+    resp = api_client.post(reverse("skill-request-reject", args=[skill_request.pk]))
+
+    assert resp.status_code == 400
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.APPROVED
+    # Скилл остаётся в каталоге — рассинхрона между статусом и каталогом нет.
+    assert Skill.objects.filter(title__iexact="Docker").count() == 1
+
+
+@pytest.mark.django_db
+def test_second_reject_returns_400(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Docker",
+        category="PROGRAMMING",
+    )
+    api_client.force_authenticate(user=moderator)
+    url = reverse("skill-request-reject", args=[skill_request.pk])
+    assert api_client.post(url).status_code == 200
+
+    resp = api_client.post(url)
+
+    assert resp.status_code == 400
+    assert "status" in resp.data
+
+    skill_request.refresh_from_db()
+    assert skill_request.status == SkillRequest.Status.REJECTED
 
 
 @pytest.mark.django_db
 def test_approve_reuses_existing_skill_case_insensitive(api_client, user, moderator):
     existing = Skill.objects.create(
         title="Python",
-        category=Skill.Category.PROGRAMMING,
     )
     skill_request = SkillRequest.objects.create(
         user=user,
         title="python",
-        category=Skill.Category.LANGUAGES,
+        category="LANGUAGES",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.post(reverse("skill-request-approve", args=[skill_request.pk]))
@@ -185,7 +252,7 @@ def test_user_retrieve_foreign_request_404(authed_client, other_user):
     skill_request = SkillRequest.objects.create(
         user=other_user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     resp = authed_client.get(reverse("skill-request-detail", args=[skill_request.pk]))
     assert resp.status_code == 404
@@ -196,7 +263,7 @@ def test_moderator_can_retrieve_foreign_request(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.get(reverse("skill-request-detail", args=[skill_request.pk]))
@@ -209,12 +276,12 @@ def test_list_returns_only_own_even_for_moderator(api_client, user, moderator):
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=moderator,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.get(URL_LIST)
@@ -228,13 +295,13 @@ def test_list_filter_by_status(authed_client, user):
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.PENDING,
     )
     SkillRequest.objects.create(
         user=user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.APPROVED,
     )
     resp = authed_client.get(f"{URL_LIST}?status=PENDING")
@@ -248,7 +315,7 @@ def test_user_cannot_patch_status(authed_client, user):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     resp = authed_client.patch(
         reverse("skill-request-detail", args=[skill_request.pk]),
@@ -265,7 +332,7 @@ def test_moderator_reject_does_not_create_skill(api_client, user, moderator):
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     api_client.force_authenticate(user=moderator)
     resp = api_client.post(reverse("skill-request-reject", args=[skill_request.pk]))
@@ -292,17 +359,17 @@ def test_moderator_sees_pending_requests_from_different_users(
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=other_user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=user,
         title="Python",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
         status=SkillRequest.Status.REJECTED,
     )
 
@@ -316,7 +383,7 @@ def test_moderator_sees_pending_requests_from_different_users(
     titles = {item["title"] for item in resp.data["results"]}
     assert titles == {"Docker", "Rust"}
 
-    emails = {item["user_email"] for item in resp.data["results"]}
+    emails = {item["user"] for item in resp.data["results"]}
     assert emails == {user.email, other_user.email}
 
 
@@ -336,7 +403,7 @@ def test_moderator_can_approve_request_from_moderation_queue(
     SkillRequest.objects.create(
         user=user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
 
     api_client.force_authenticate(user=moderator)
@@ -365,7 +432,7 @@ def test_approved_request_disappears_from_moderation_queue(
     skill_request = SkillRequest.objects.create(
         user=user,
         title="Rust",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
 
     api_client.force_authenticate(user=moderator)
@@ -397,21 +464,79 @@ def test_moderation_queue_filter_by_category(
     SkillRequest.objects.create(
         user=user,
         title="Docker",
-        category=Skill.Category.PROGRAMMING,
+        category="PROGRAMMING",
     )
     SkillRequest.objects.create(
         user=other_user,
         title="English",
-        category=Skill.Category.LANGUAGES,
+        category="LANGUAGES",
     )
 
     api_client.force_authenticate(user=moderator)
 
     resp = api_client.get(
         reverse("skill-request-moderation"),
-        {"category": Skill.Category.PROGRAMMING},
+        {"category": "PROGRAMMING"},
     )
 
     assert resp.status_code == 200
     assert resp.data["count"] == 1
     assert resp.data["results"][0]["title"] == "Docker"
+
+
+@pytest.mark.django_db
+def test_approve_cyrillic_categories_get_distinct_slugs(api_client, user, moderator):
+    # Кириллица раньше склеивалась: slugify резал не-ASCII, и «Дизайн»
+    # с «Математикой» превращались в одну категорию OTHER.
+    design = SkillRequest.objects.create(
+        user=user,
+        title="Figma",
+        category="Дизайн",
+    )
+    math_req = SkillRequest.objects.create(
+        user=user,
+        title="Теория вероятностей",
+        category="Математика",
+    )
+    api_client.force_authenticate(user=moderator)
+
+    assert (
+        api_client.post(reverse("skill-request-approve", args=[design.pk])).status_code
+        == 200
+    )
+    assert (
+        api_client.post(
+            reverse("skill-request-approve", args=[math_req.pk])
+        ).status_code
+        == 200
+    )
+
+    slugs = set(
+        Category.objects.values_list("slug", flat=True).filter(
+            slug__in=["ДИЗАЙН", "МАТЕМАТИКА"]
+        )
+    )
+    assert slugs == {"ДИЗАЙН", "МАТЕМАТИКА"}
+    assert "ДИЗАЙН" != "МАТЕМАТИКА"
+
+    figma = Skill.objects.get(title="Figma")
+    assert list(figma.categories.values_list("slug", flat=True)) == ["ДИЗАЙН"]
+
+
+@pytest.mark.django_db
+def test_approve_latin_category_slug_still_works(api_client, user, moderator):
+    skill_request = SkillRequest.objects.create(
+        user=user,
+        title="Kubernetes",
+        category="Web Dev",
+    )
+    api_client.force_authenticate(user=moderator)
+
+    assert (
+        api_client.post(
+            reverse("skill-request-approve", args=[skill_request.pk])
+        ).status_code
+        == 200
+    )
+
+    assert Category.objects.filter(slug="WEB-DEV").exists()

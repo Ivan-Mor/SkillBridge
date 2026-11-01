@@ -16,6 +16,7 @@ from rest_framework_simplejwt.serializers import (
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from accounts.services import BlacklistService, CaptchaService
+from profiles.serializers import UserProfileSerializer, UserSkillSerializer
 
 User = get_user_model()
 
@@ -259,3 +260,15 @@ class PasswordChangeSerializer(serializers.Serializer):
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
         return user
+
+
+class MeSerializer(serializers.Serializer):
+    """Контракт GET /api/auth/me/ (ответ собирается вручную во view)."""
+
+    id = serializers.IntegerField(read_only=True)
+    email = serializers.EmailField(read_only=True)
+    role = serializers.ChoiceField(choices=User.Role.choices, read_only=True)
+    karma_debt = serializers.IntegerField(read_only=True)
+    learn_unpaid = serializers.IntegerField(read_only=True)
+    profile = UserProfileSerializer(read_only=True)
+    skills = UserSkillSerializer(many=True, read_only=True)

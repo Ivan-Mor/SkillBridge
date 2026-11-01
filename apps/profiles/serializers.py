@@ -3,12 +3,26 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework import serializers
 
+from certificates.models import Certificate
+
 from .models import FriendRequest, UserProfile, UserSkill
+
+
+class ProfileCertificateSerializer(serializers.ModelSerializer):
+    """Verified-сертификат в блоке профиля (подтверждение компетенции)."""
+
+    skill_title = serializers.CharField(source="skill.title", read_only=True)
+
+    class Meta:
+        model = Certificate
+        fields = ("id", "skill_title", "verified_at", "file")
+        read_only_fields = fields
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
     email = serializers.EmailField(source="user.email", read_only=True)
     avatar_url = serializers.SerializerMethodField()
+    certificates = serializers.SerializerMethodField()
 
     class Meta:
         model = UserProfile
@@ -22,6 +36,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "friends",
             "avg_rating",
             "reviews_count",
+            "certificates",
         ]
         read_only_fields = [
             "id",
@@ -32,10 +47,20 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "reviews_count",
         ]
 
-    def get_avatar_url(self, obj):
+    def get_avatar_url(self, obj) -> str | None:
         if obj.avatar:
             return obj.avatar.url
         return None
+
+    def get_certificates(self, obj) -> list:
+        # Viewset префетчит только verified в to_attr='verified_certificates';
+        # без префетча (например, /api/auth/me/) — прямой запрос, чтобы
+        # неверифицированные не попали в выдачу.
+        verified = getattr(obj, "verified_certificates", None)
+        if verified is None:
+            verified = obj.user.certificates.filter(is_verified=True)
+
+        return ProfileCertificateSerializer(verified, many=True).data
 
 
 class FriendSerializer(serializers.ModelSerializer):
@@ -57,13 +82,13 @@ class FriendSerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
-    def get_avatar_url(self, obj):
+    def get_avatar_url(self, obj) -> str | None:
         if not obj.avatar:
             return None
 
         return obj.avatar.url
 
-    def get_is_online(self, obj):
+    def get_is_online(self, obj) -> bool:
         if obj.user.last_seen is None:
             return False
 
@@ -106,6 +131,11 @@ class FriendRequestSerializer(serializers.ModelSerializer):
                 {"to_user": "Нельзя отправить заявку заблокированному пользователю."}
             )
 
+        if UserProfile.objects.filter(user=from_user, friends__user=to_user).exists():
+            raise serializers.ValidationError(
+                {"to_user": "Пользователь уже у вас в друзьях."}
+            )
+
         if FriendRequest.objects.filter(
             from_user=from_user,
             to_user=to_user,
@@ -119,10 +149,15 @@ class FriendRequestSerializer(serializers.ModelSerializer):
 
 
 class UserSkillSerializer(serializers.ModelSerializer):
-    """Навык пользователя. skill — writable (pk), skill_title/category — для display."""
+    """Навык пользователя. skill — writable (pk), skill_title — для display."""
 
     skill_title = serializers.CharField(source="skill.title", read_only=True)
-    skill_category = serializers.CharField(source="skill.category", read_only=True)
+    skill_categories = serializers.SlugRelatedField(
+        source="skill.categories",
+        slug_field="slug",
+        many=True,
+        read_only=True,
+    )
 
     class Meta:
         model = UserSkill
@@ -132,10 +167,10 @@ class UserSkillSerializer(serializers.ModelSerializer):
             "type",
             "level",
             "skill_title",
-            "skill_category",
+            "skill_categories",
             "created_at",
         )
-        read_only_fields = ("id", "skill_title", "skill_category", "created_at")
+        read_only_fields = ("id", "skill_title", "skill_categories", "created_at")
 
     def validate(self, attrs):
         # UniqueConstraint(user, skill, type) НЕ валидируется DRF автоматически

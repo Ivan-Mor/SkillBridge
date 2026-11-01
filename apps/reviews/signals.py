@@ -8,13 +8,20 @@ from .models import Review
 
 
 def _recalculate_rating_stats(to_user_id):
+    # Лочим строку профиля: два конкурентных отзыва одному получателю без
+    # лока каждый посчитает Avg без чужой (незакоммиченной) строки и
+    # перезапишет статистику — итог навсегда устареет. Сигнал выполняется
+    # в транзакции save()/delete(), лок держится до коммита.
+    profile = UserProfile.objects.select_for_update().filter(user_id=to_user_id).first()
+    if profile is None:
+        return
+
     agg = Review.objects.filter(to_user_id=to_user_id).aggregate(
         v=Avg("rating"), n=Count("id")
     )
-    UserProfile.objects.filter(user_id=to_user_id).update(
-        avg_rating=agg["v"] or 0,
-        reviews_count=agg["n"] or 0,
-    )
+    profile.avg_rating = agg["v"] or 0
+    profile.reviews_count = agg["n"] or 0
+    profile.save(update_fields=["avg_rating", "reviews_count"])
 
 
 @receiver(post_save, sender=Review)

@@ -26,7 +26,7 @@ def _create_user(email):
 @database_sync_to_async
 def _create_skill():
     try:
-        return Skill.objects.create(title="Python", category=Skill.Category.PROGRAMMING)
+        return Skill.objects.create(title="Python")
     finally:
         connections.close_all()
 

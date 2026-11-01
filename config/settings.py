@@ -30,8 +30,13 @@ if str(APPS_DIR) not in sys.path:
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-SECRET_KEY = env.str("SECRET_KEY", default="django-insecure-dev-only-key")
 DEBUG = env.bool("DEBUG", default=False)
+SECRET_KEY = env.str("SECRET_KEY", default="django-insecure-dev-only-key")
+if not DEBUG and SECRET_KEY.startswith("django-insecure"):
+    # Известный из репо ключ в проде = подделка подписи JWT/reset-токенов.
+    raise ImproperlyConfigured(
+        "SECRET_KEY обязателен при DEBUG=False (не оставляйте dev-дефолт)."
+    )
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS") or ["localhost", "127.0.0.1"]
 
 
@@ -216,7 +221,11 @@ SOCIALACCOUNT_PROVIDERS = {
 # Password reset: срок жизни одноразовой ссылки (в секундах).
 PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=3600)
 
-CORS_ALLOW_ALL_ORIGINS = True  # Поменять на явный вайтлист с регулярками
+# CORS: dev — все origin (фронт на :3000), прод — явный вайтлист.
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CORS_ALLOW_ALL_ORIGINS = env.bool(
+    "CORS_ALLOW_ALL_ORIGINS", default=not CORS_ALLOWED_ORIGINS
+)
 
 
 ROOT_URLCONF = "config.urls"
@@ -269,11 +278,18 @@ if "POSTGRES_HOST" in env:
 # Cache
 # https://docs.djangoproject.com/en/6.0/topics/cache/
 
+# Redis-пароль (опционально): пустой — без аутентификации (dev за 127.0.0.1).
+_REDIS_PASSWORD = env.str("REDIS_PASSWORD", default="")
+_REDIS_AUTH = f":{_REDIS_PASSWORD}@" if _REDIS_PASSWORD else ""
+
 if "REDIS_HOST" in env:
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.redis.RedisCache",
-            "LOCATION": f"redis://{env.str('REDIS_HOST')}:{env.str('REDIS_PORT', default='6379')}/0",
+            "LOCATION": (
+                f"redis://{_REDIS_AUTH}"
+                f"{env.str('REDIS_HOST')}:{env.str('REDIS_PORT', default='6379')}/0"
+            ),
         }
     }
 
@@ -312,7 +328,10 @@ USE_TZ = True
 # Celery
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html
 # Broker — Redis DB 1 (кэш на DB 0, result backend на DB 2; один контейнер redis).
-_REDIS_URL = f"redis://{env.str('REDIS_HOST', default='localhost')}:{env.str('REDIS_PORT', default='6379')}"
+_REDIS_URL = (
+    f"redis://{_REDIS_AUTH}"
+    f"{env.str('REDIS_HOST', default='localhost')}:{env.str('REDIS_PORT', default='6379')}"
+)
 CELERY_BROKER_URL = env.str("CELERY_BROKER_URL", default=f"{_REDIS_URL}/1")
 CELERY_RESULT_BACKEND = env.str("CELERY_RESULT_BACKEND", default=f"{_REDIS_URL}/2")
 CELERY_TIMEZONE = TIME_ZONE
@@ -360,10 +379,17 @@ STORAGES = {
         "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
     },
 }
-if env.bool("USE_S3", default=False):
-    AWS_ENDPOINT_URL = env.str(
-        "AWS_ENDPOINT_URL"
-    )  # http://minio:9000 (dev) | https://storage.yandexcloud.net (prod)
+# Отдельный атрибут (не только ветка if): certificates.storages выбирает
+# хранилище сертификатов по settings.USE_S3.
+USE_S3 = env.bool("USE_S3", default=False)
+if USE_S3:
+    # Именно AWS_S3_ENDPOINT_URL читает django-storages; AWS_ENDPOINT_URL
+    # раньше работал случайно — его подхватывал boto3 из os.environ.
+    # http://minio:9000 (dev) | https://storage.yandexcloud.net (prod)
+    AWS_S3_ENDPOINT_URL = env.str(
+        "AWS_S3_ENDPOINT_URL",
+        default=env.str("AWS_ENDPOINT_URL", default=""),
+    )
     AWS_ACCESS_KEY_ID = env.str("AWS_ACCESS_KEY_ID")
     AWS_SECRET_ACCESS_KEY = env.str("AWS_SECRET_ACCESS_KEY")
     AWS_STORAGE_BUCKET_NAME = env.str("AWS_STORAGE_BUCKET_NAME", default="skillbridge")
@@ -376,20 +402,30 @@ if env.bool("USE_S3", default=False):
     }
 
 
-# Email
+# Email: MAILERS (Django 6.x); EMAIL_*-настройки удалены в 7.0.
 # https://docs.djangoproject.com/en/6.0/topics/email/
 # Dev: SMTP на Mailpit (mailpit:1025 в docker, localhost:1025 локально).
 # Если EMAIL_HOST не задан — fallback на console backend (письма в stdout).
 if "EMAIL_HOST" in env:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
-    EMAIL_HOST = env.str("EMAIL_HOST")
-    EMAIL_PORT = env.int("EMAIL_PORT", default=1025)
-    EMAIL_HOST_USER = env.str("EMAIL_HOST_USER", default="")
-    EMAIL_HOST_PASSWORD = env.str("EMAIL_HOST_PASSWORD", default="")
-    EMAIL_USE_TLS = env.bool("EMAIL_USE_TLS", default=False)
-    EMAIL_USE_SSL = env.bool("EMAIL_USE_SSL", default=False)
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": env.str("EMAIL_HOST"),
+                "port": env.int("EMAIL_PORT", default=1025),
+                "username": env.str("EMAIL_HOST_USER", default=""),
+                "password": env.str("EMAIL_HOST_PASSWORD", default=""),
+                "use_tls": env.bool("EMAIL_USE_TLS", default=False),
+                "use_ssl": env.bool("EMAIL_USE_SSL", default=False),
+            },
+        },
+    }
 else:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.console.EmailBackend",
+        },
+    }
 
 DEFAULT_FROM_EMAIL = env.str(
     "DEFAULT_FROM_EMAIL", default="SkillBridge <noreply@localhost>"

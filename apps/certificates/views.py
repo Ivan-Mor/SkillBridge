@@ -1,7 +1,9 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -15,6 +17,10 @@ class CertificateViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        # Генерация OpenAPI-схемы идёт с AnonymousUser — отдаём пустой qs.
+        if getattr(self, "swagger_fake_view", False):
+            return Certificate.objects.none()
+
         user = self.request.user
 
         if self.action == "list":
@@ -51,10 +57,18 @@ class CertificateViewSet(viewsets.ModelViewSet):
             "user",
             "skill",
             "verified_by",
-        )
+        ).prefetch_related("skill__categories")
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        # Гонка дублей (user, skill): exists()-проверка в validate не
+        # атомарна — второй конкурентный POST ловит констрейнт → 500.
+        try:
+            with transaction.atomic():
+                serializer.save(user=self.request.user)
+        except IntegrityError as error:
+            raise ValidationError(
+                {"skill": "У вас уже есть сертификат для этого навыка."}
+            ) from error
 
     def get_permissions(self):
         if self.action in ["list", "create"]:
@@ -69,7 +83,7 @@ class CertificateViewSet(viewsets.ModelViewSet):
         elif self.action == "destroy":
             permission_classes = [IsAuthenticated]
 
-        elif self.action in ["verify", "reject"]:
+        elif self.action in ["verify", "reject", "pending"]:
             permission_classes = [IsAuthenticated, IsModerator]
 
         else:
@@ -117,4 +131,29 @@ class CertificateViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(certificate)
 
+        return Response(serializer.data)
+
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="pending",
+        permission_classes=[IsAuthenticated, IsModerator],
+    )
+    def pending(self, request):
+        """Очередь модерации: неверифицированные сертификаты всех
+        пользователей, старые сверху."""
+        queryset = (
+            Certificate.objects.filter(is_verified=False)
+            .select_related("user", "skill", "verified_by")
+            .prefetch_related("skill__categories")
+            .order_by("created_at", "pk")
+        )
+
+        page = self.paginate_queryset(queryset)
+
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+
+        serializer = self.get_serializer(queryset, many=True)
         return Response(serializer.data)
