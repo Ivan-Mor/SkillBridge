@@ -5,7 +5,7 @@
 .PHONY: help sync up down down-v restart build logs logs-web ps migrate migration superuser shell dbshell test test-app lint format fix check clean
 
 # Префикс для docker compose.
-DC = docker compose
+DC = docker compose --env-file .env -f docker/docker-compose.yml
 
 help:  ## Показать список доступных команд
 	@echo "SkillBridge - доступные команды:"
@@ -41,8 +41,9 @@ help:  ## Показать список доступных команд
 
 # ============ Docker (окружение) ============
 
-up:  ## Поднять стек в фоне
-	$(DC) up -d
+up:  ## Поднять стек и применить миграции
+	$(DC) up -d --build
+	$(DC) exec web python manage.py migrate
 
 down:  ## Остановить стек
 	$(DC) down
@@ -115,10 +116,10 @@ clean:  ## Удалить локальные кэши
 
 .PHONY: test-cov
 test-cov:
-	docker compose exec -u root web uv sync --frozen --dev
-	docker compose exec web pytest --cov=. --cov-report=term-missing
+	$(DC) exec -u root web uv sync --frozen --dev
+	$(DC) exec web pytest --cov=. --cov-report=term-missing
 
 .PHONY: test-cov-html
 test-cov-html:
-	docker compose exec -u root web uv sync --frozen --dev
-	docker compose exec web pytest --cov=. --cov-report=html
+	$(DC) exec -u root web uv sync --frozen --dev
+	$(DC) exec web pytest --cov=. --cov-report=html
