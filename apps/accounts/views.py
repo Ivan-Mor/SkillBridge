@@ -1,3 +1,4 @@
+from allauth.socialaccount.models import SocialAccount
 from allauth.socialaccount.providers.github.views import GitHubOAuth2Adapter
 from allauth.socialaccount.providers.google.views import GoogleOAuth2Adapter
 from allauth.socialaccount.providers.oauth2.client import OAuth2Client
@@ -10,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
     TokenRefreshView,
@@ -27,7 +29,7 @@ from accounts.serializers import (
     PasswordResetRequestSerializer,
     RegisterSerializer,
 )
-from accounts.services import BlacklistService
+from accounts.services import BlacklistService, TelegramAuthService
 from accounts.tasks import send_activation_email, send_password_reset_email
 from common.serializers import DetailSerializer
 from profiles.serializers import UserProfileSerializer, UserSkillSerializer
@@ -293,3 +295,185 @@ class GitHubLoginView(SocialLoginView):
     authentication_classes: list = []
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login"
+
+
+class TelegramLinkView(APIView):
+    """Привязывает Telegram Login Widget к текущему аккаунту."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        request=inline_serializer(
+            name="TelegramLinkRequest",
+            fields={
+                "id": serializers.IntegerField(),
+                "first_name": serializers.CharField(required=False),
+                "last_name": serializers.CharField(required=False),
+                "username": serializers.CharField(required=False),
+                "photo_url": serializers.URLField(required=False),
+                "auth_date": serializers.IntegerField(),
+                "hash": serializers.CharField(),
+            },
+        ),
+        responses={
+            200: DetailSerializer,
+            400: DetailSerializer,
+            403: DetailSerializer,
+            409: DetailSerializer,
+        },
+    )
+    def post(self, request):
+        if not settings.TELEGRAM_LOGIN_ENABLED:
+            return Response(
+                {"detail": "Telegram login отключён."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if request.user.is_blocked:
+            return Response(
+                {"detail": "Аккаунт заблокирован."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        telegram_data = request.data
+
+        try:
+            is_valid = TelegramAuthService.verify(telegram_data)
+        except TimeoutError:
+            is_valid = False
+
+        if not is_valid:
+            return Response(
+                {"detail": "Некорректные или просроченные данные Telegram."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        telegram_id = str(telegram_data["id"])
+        extra_data = {
+            key: telegram_data[key]
+            for key in (
+                "id",
+                "first_name",
+                "last_name",
+                "username",
+                "photo_url",
+                "auth_date",
+            )
+            if key in telegram_data
+        }
+
+        account, created = SocialAccount.objects.get_or_create(
+            provider="telegram",
+            uid=telegram_id,
+            defaults={
+                "user": request.user,
+                "extra_data": extra_data,
+            },
+        )
+
+        if not created and account.user_id != request.user.id:
+            return Response(
+                {"detail": "Этот Telegram уже привязан к другому аккаунту."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        if not created:
+            account.extra_data = extra_data
+            account.save(update_fields=["extra_data"])
+
+        return Response(
+            {"detail": "Telegram успешно привязан."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class TelegramLoginView(APIView):
+    """Вход через ранее привязанный Telegram."""
+
+    authentication_classes: list = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    @extend_schema(
+        auth=[],
+        request=inline_serializer(
+            name="TelegramLoginRequest",
+            fields={
+                "id": serializers.IntegerField(),
+                "first_name": serializers.CharField(required=False),
+                "last_name": serializers.CharField(required=False),
+                "username": serializers.CharField(required=False),
+                "photo_url": serializers.URLField(required=False),
+                "auth_date": serializers.IntegerField(),
+                "hash": serializers.CharField(),
+            },
+        ),
+        responses={
+            200: inline_serializer(
+                name="TelegramLoginResponse",
+                fields={
+                    "access": serializers.CharField(),
+                    "refresh": serializers.CharField(),
+                },
+            ),
+            400: DetailSerializer,
+            401: DetailSerializer,
+            403: DetailSerializer,
+        },
+    )
+    def post(self, request):
+        if not settings.TELEGRAM_LOGIN_ENABLED:
+            return Response(
+                {"detail": "Telegram login отключён."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        try:
+            is_valid = TelegramAuthService.verify(request.data)
+        except TimeoutError:
+            is_valid = False
+
+        if not is_valid:
+            return Response(
+                {"detail": "Некорректные или просроченные данные Telegram."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        telegram_id = str(request.data["id"])
+
+        account = (
+            SocialAccount.objects.select_related("user")
+            .filter(provider="telegram", uid=telegram_id)
+            .first()
+        )
+
+        if account is None:
+            return Response(
+                {"detail": "Telegram не привязан к аккаунту."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        user = account.user
+
+        if user.is_blocked:
+            return Response(
+                {"detail": "Аккаунт заблокирован."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if not user.is_active:
+            return Response(
+                {"detail": "Аккаунт не активирован."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        refresh = RefreshToken.for_user(user)
+
+        return Response(
+            {
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+            },
+            status=status.HTTP_200_OK,
+        )

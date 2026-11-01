@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     # Без этих приложений реестр провайдеров allauth пуст (не автодискаверятся).
     "allauth.socialaccount.providers.google",
     "allauth.socialaccount.providers.github",
+    "allauth.socialaccount.providers.telegram",
     "dj_rest_auth",
 ]
 
@@ -198,6 +199,31 @@ SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = True
 # Политики линковки/активации/блокировки — accounts.adapters.SocialAccountAdapter.
 SOCIALACCOUNT_ADAPTER = "accounts.adapters.SocialAccountAdapter"
 
+TELEGRAM_LOGIN_ENABLED = env.bool(
+    "TELEGRAM_LOGIN_ENABLED",
+    default=False,
+)
+
+TELEGRAM_BOT_TOKEN = env.str(
+    "TELEGRAM_BOT_TOKEN",
+    default="",
+)
+
+TELEGRAM_BOT_ID = env.str(
+    "TELEGRAM_BOT_ID",
+    default="",
+)
+
+if TELEGRAM_LOGIN_ENABLED and not TELEGRAM_BOT_TOKEN:
+    raise ImproperlyConfigured(
+        "TELEGRAM_LOGIN_ENABLED=True требует непустой TELEGRAM_BOT_TOKEN"
+    )
+
+if TELEGRAM_LOGIN_ENABLED and not TELEGRAM_BOT_ID:
+    raise ImproperlyConfigured(
+        "TELEGRAM_LOGIN_ENABLED=True требует непустой TELEGRAM_BOT_ID"
+    )
+
 # Креды из .env (записи SocialApp в БД не нужны). callback_url, прописанный
 # в консоли провайдера, должен совпадать с собранным во вьюхах из FRONTEND_URL.
 SOCIALACCOUNT_PROVIDERS = {
@@ -214,6 +240,15 @@ SOCIALACCOUNT_PROVIDERS = {
         "APP": {
             "client_id": env.str("GITHUB_OAUTH_CLIENT_ID", default=""),
             "secret": env.str("GITHUB_OAUTH_CLIENT_SECRET", default=""),
+        },
+    },
+    "telegram": {
+        "APP": {
+            "client_id": TELEGRAM_BOT_ID,
+            "secret": TELEGRAM_BOT_TOKEN,
+        },
+        "AUTH_PARAMS": {
+            "auth_date_validity": 300,
         },
     },
 }
