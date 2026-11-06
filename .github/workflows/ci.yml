@@ -79,6 +79,32 @@ jobs:
   docker-build:
     runs-on: ubuntu-latest
     needs: [checks]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: skill_bridge_smoke_db
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d skill_bridge_smoke_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -90,6 +116,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: docker/Dockerfile
           push: false
           tags: skillbridge-web:ci
           load: true
@@ -111,15 +138,25 @@ jobs:
           echo "$cmd" | grep -q daphne
           echo "$cmd" | grep -q asgi
 
-      - name: Smoke-test HTTP /health/ via default CMD
+      - name: Start Daphne container
         run: |
           docker run -d --name skillbridge-smoke \
+            --network host \
             -e DJANGO_SETTINGS_MODULE=config.settings \
             -e SECRET_KEY=ci-smoke \
             -e DEBUG=False \
             -e ALLOWED_HOSTS=localhost,127.0.0.1 \
-            -p 8000:8000 \
+            -e POSTGRES_DB=skill_bridge_smoke_db \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD=postgres \
+            -e POSTGRES_HOST=127.0.0.1 \
+            -e POSTGRES_PORT=5432 \
+            -e REDIS_HOST=127.0.0.1 \
+            -e REDIS_PORT=6379 \
             skillbridge-web:ci
+
+      - name: Smoke-test HTTP and WebSocket
+        run: |
           cleanup() {
             status=$?
             if [ "$status" -ne 0 ]; then
@@ -128,11 +165,19 @@ jobs:
             docker rm -f skillbridge-smoke || true
           }
           trap cleanup EXIT
+
+          echo "Waiting for Daphne..."
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/health/ | grep -q ok; then
-              exit 0
+              break
             fi
             sleep 1
           done
-          echo "health endpoint did not become ready"
-          exit 1
+
+          curl -fsS http://127.0.0.1:8000/health/ | grep -q ok
+
+          echo "Applying migrations..."
+          docker exec skillbridge-smoke python manage.py migrate --noinput
+
+          echo "Checking real WebSocket connection..."
+          docker exec skillbridge-smoke python scripts/smoke_websocket.py
