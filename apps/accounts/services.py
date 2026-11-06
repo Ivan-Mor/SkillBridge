@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import http.client
 import json
 import logging
@@ -101,3 +103,56 @@ class CaptchaService:
             return False
 
         return isinstance(data, dict) and data.get("status") == "ok"
+
+
+class TelegramAuthService:
+    """Проверяет подлинность данных Telegram Login Widget."""
+
+    MAX_AUTH_AGE = 300
+
+    @staticmethod
+    def verify(data: dict) -> bool:
+        if not settings.TELEGRAM_LOGIN_ENABLED:
+            return False
+
+        bot_token = settings.TELEGRAM_BOT_TOKEN
+        if not bot_token or not isinstance(data, dict):
+            return False
+
+        try:
+            received_hash = data.get("hash")
+            telegram_id = data.get("id")
+            auth_date = int(data["auth_date"])
+
+            if (
+                not isinstance(received_hash, str)
+                or not received_hash
+                or not str(telegram_id).isdigit()
+            ):
+                return False
+
+            current_time = int(time.time())
+            if not 0 <= current_time - auth_date <= TelegramAuthService.MAX_AUTH_AGE:
+                return False
+
+            check_data = {key: value for key, value in data.items() if key != "hash"}
+            if not all(
+                isinstance(value, (str, int, float)) for value in check_data.values()
+            ):
+                return False
+
+            data_check_string = "\n".join(
+                f"{key}={value}" for key, value in sorted(check_data.items())
+            )
+
+            secret_key = hashlib.sha256(bot_token.encode("utf-8")).digest()
+            expected_hash = hmac.new(
+                secret_key,
+                data_check_string.encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+
+            return hmac.compare_digest(received_hash, expected_hash)
+
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return False

@@ -12,6 +12,8 @@ from accounts.views import (
     PasswordResetConfirmView,
     PasswordResetRequestView,
     RegisterView,
+    TelegramLinkView,
+    TelegramLoginView,
     VerifyTokenView,
 )
 
@@ -20,6 +22,8 @@ urlpatterns = [
     path("activate/", ActivateView.as_view(), name="activate"),
     path("google/", GoogleLoginView.as_view(), name="google_login"),
     path("github/", GitHubLoginView.as_view(), name="github_login"),
+    path("telegram/link/", TelegramLinkView.as_view(), name="telegram_link"),
+    path("telegram/", TelegramLoginView.as_view(), name="telegram_login"),
     path(
         "password/reset/",
         PasswordResetRequestView.as_view(),
