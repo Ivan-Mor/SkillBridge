@@ -29,4 +29,5 @@ urlpatterns = [
     path("api/", include("session_logs.urls")),
     path("api/auth/", include("accounts.urls")),
     path("api/", include("certificates.urls")),
+    path("api/", include("notifications.urls")),
 ]
