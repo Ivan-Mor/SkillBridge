@@ -6,6 +6,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from notifications.services import detect_new_matches
+
 from .cache_keys import matches_cache_key
 from .constants import CACHE_TIMEOUT
 from .selectors import get_matches_for_user
@@ -42,6 +44,14 @@ class MatchListView(APIView):
             except Exception:
                 logger.exception("Failed to get matches for user %s", user.pk)
                 return Response({"detail": "Internal server error"}, status=500)
+
+        try:
+            detect_new_matches(user, matches)
+        except Exception:
+            logger.exception(
+                "Failed to detect new matches for user %s",
+                user.pk,
+            )
 
         serializer = MatchSerializer(matches, many=True)
         return Response(serializer.data)

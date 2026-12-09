@@ -75,6 +75,7 @@ INSTALLED_APPS = [
     "allauth.socialaccount.providers.github",
     "allauth.socialaccount.providers.telegram",
     "dj_rest_auth",
+    "notifications.apps.NotificationsConfig",
 ]
 
 # Кастомная модель пользователя. Менять нельзя после первой миграции.

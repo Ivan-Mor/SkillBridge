@@ -389,3 +389,62 @@ def test_cache_bumps_on_unfriend(authed_client, user, skill_python):
     resp = authed_client.get(URL)
     assert resp.data[0]["score"] == 10030
     assert resp.data[0]["is_friend"] is False
+
+
+@pytest.mark.django_db
+def test_matches_api_creates_notification_for_new_match(
+    authed_client,
+    user,
+    skill_python,
+):
+    from notifications.models import Notification
+
+    # Первый кандидат.
+    first_candidate = _make_user("first@x.com")
+
+    _add_us(user, skill_python, UserSkill.Type.LEARN)
+    _add_us(first_candidate, skill_python, UserSkill.Type.TEACH)
+
+    # Первый GET сохраняет снимок, но не создаёт уведомлений.
+    response = authed_client.get(URL)
+
+    assert response.status_code == 200
+    assert len(response.data) == 1
+    assert not Notification.objects.filter(
+        recipient=user,
+        type=Notification.Type.NEW_MATCH,
+    ).exists()
+
+    # Добавляем новый навык пользователю и второго кандидата.
+    skill_django = Skill.objects.create(title="Django")
+
+    _add_us(user, skill_django, UserSkill.Type.LEARN)
+    second_candidate = _make_user("second@x.com")
+    _add_us(second_candidate, skill_django, UserSkill.Type.TEACH)
+
+    # Второй GET обнаруживает нового кандидата.
+    response = authed_client.get(URL)
+
+    assert response.status_code == 200
+    assert len(response.data) == 2
+
+    notification = Notification.objects.get(
+        recipient=user,
+        type=Notification.Type.NEW_MATCH,
+    )
+
+    assert notification.payload == {
+        "candidate_id": second_candidate.id,
+    }
+
+    # Повторный GET не должен создавать дубликат.
+    response = authed_client.get(URL)
+
+    assert response.status_code == 200
+    assert (
+        Notification.objects.filter(
+            recipient=user,
+            type=Notification.Type.NEW_MATCH,
+        ).count()
+        == 1
+    )
